@@ -31,8 +31,11 @@ export default async function DashboardPage() {
       .order("created_at", { ascending: false }),
   ]);
   if (projectsError) throw new Error(`dashboard (projects): ${projectsError.message}`);
-  if (templatesError) throw new Error(`dashboard (templates): ${templatesError.message}`);
-  if (sessionsError) throw new Error(`dashboard (sessions): ${sessionsError.message}`);
+  // Templates/duplicate-source lists are secondary (they only feed the "New
+  // session" dropdown) - degrade to an empty list on a transient failure
+  // rather than crashing the whole dashboard over a non-critical query.
+  if (templatesError) console.error("dashboard (templates):", templatesError.message);
+  if (sessionsError) console.error("dashboard (sessions):", sessionsError.message);
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-8 p-8">
