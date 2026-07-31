@@ -1,4 +1,4 @@
--- Incept Decision Canvas — initial schema
+-- NeuroDesign™ Decision Canvas — initial schema
 -- Run via `supabase db push` (or paste into the Supabase SQL editor) against a
 -- fresh Supabase project. See supabase/README.md for setup steps.
 
@@ -26,7 +26,7 @@ create policy "profiles: update own" on public.profiles
 -- client-side) because RLS/client checks are not a security boundary.
 -- Anonymous sign-ins (used only by the read-only share viewer, see
 -- redeem_share_token() further down) are exempt from the domain check and
--- get no profile row — they're not Incept staff accounts.
+-- get no profile row — they're not NeuroDesign staff accounts.
 create function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -38,8 +38,8 @@ begin
     return new;
   end if;
 
-  if new.email !~* '^[^@]+@incept\.agency$' then
-    raise exception 'Signups are restricted to @incept.agency email addresses.';
+  if new.email !~* '^[^@]+@neurodesign\.consulting$' then
+    raise exception 'Signups are restricted to @neurodesign.consulting email addresses.';
   end if;
 
   insert into public.profiles (id, email, name)
@@ -101,8 +101,8 @@ alter table public.sessions enable row level security;
 create policy "sessions: owner full access" on public.sessions
   for all using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
 
--- Templates are a shared team library (brief: "Incept will run this workshop
--- format repeatedly across different clients") — any signed-in Incept staff
+-- Templates are a shared team library (brief: "NeuroDesign will run this workshop
+-- format repeatedly across different clients") — any signed-in NeuroDesign staff
 -- member can read (not write) another staff member's saved templates so they
 -- can start a new session from it. Regular client sessions stay owner-only.
 create policy "sessions: templates team-readable" on public.sessions

@@ -12,6 +12,7 @@ import { PanelRow } from "./PanelRow";
 import { SelectRow, type SelectRowOption } from "./SelectRow";
 import { CapTracker } from "./CapTracker";
 import { VariationTabs } from "./VariationTabs";
+import { CommentsPanel, type ZoneComment } from "./CommentsPanel";
 
 const ALL_TAGS: ZoneTagValue[] = ["above", "lower", "dupe", "cut"];
 
@@ -35,6 +36,7 @@ function decisionOptions(decision: CanvasDecision): SelectRowOption[] {
 
 export function Canvas({
   session,
+  titleParts,
   initialZones,
   initialDecisions,
   variations,
@@ -43,6 +45,10 @@ export function Canvas({
   presenterName,
 }: {
   session: CanvasSession;
+  /** "<Client Name> | <Session title> (Session <N>)" - falls back to
+   * session.title alone (e.g. for the read-only viewer, or a template with
+   * no project). */
+  titleParts?: { clientName: string | null; title: string; sessionNumber: number | null };
   initialZones: CanvasZone[];
   initialDecisions: CanvasDecision[];
   variations: CanvasVariation[];
@@ -70,7 +76,14 @@ export function Canvas({
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [shareCopyFlash, setShareCopyFlash] = useState(false);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [templateTitle, setTemplateTitle] = useState(`${session.title} template`);
+  const [drawerTab, setDrawerTab] = useState<"decisions" | "comments" | null>(
+    "decisions"
+  );
+  const [comments, setComments] = useState<ZoneComment[]>([]);
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [scrollToZoneKey, setScrollToZoneKey] = useState<string | null>(null);
   const [remoteCursor, setRemoteCursor] = useState<{
     xPct: number;
     yPct: number;
@@ -176,6 +189,103 @@ export function Canvas({
     };
   }, []);
 
+  // Comments are an internal working-notes tool - never fetched/shown for
+  // the read-only viewer (no UI surfaces them there either).
+  useEffect(() => {
+    if (readOnly) return;
+    let cancelled = false;
+    const zoneIds = zones.map((z) => z.id);
+    if (zoneIds.length === 0) return;
+
+    supabase
+      .from("zone_comments")
+      .select("id, zone_id, author_id, body, resolved, created_at, profiles(name, email)")
+      .in("zone_id", zoneIds)
+      .order("created_at", { ascending: true })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.error("load comments:", error.message);
+          return;
+        }
+        setComments(
+          (data ?? []).map((c) => ({
+            id: c.id,
+            zoneId: c.zone_id,
+            authorName: c.profiles?.name ?? c.profiles?.email ?? "Someone",
+            body: c.body,
+            resolved: c.resolved,
+            createdAt: c.created_at,
+          }))
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readOnly]);
+
+  function setCommentDraft(zoneId: string, value: string) {
+    setCommentDrafts((prev) => ({ ...prev, [zoneId]: value }));
+  }
+
+  async function postComment(zoneId: string) {
+    const body = (commentDrafts[zoneId] ?? "").trim();
+    if (!body) return;
+    const { data, error } = await supabase
+      .from("zone_comments")
+      .insert({ zone_id: zoneId, author_id: currentUserId, body })
+      .select("id, zone_id, author_id, body, resolved, created_at, profiles(name, email)")
+      .single();
+    if (error || !data) {
+      reportError("Post comment", error);
+      return;
+    }
+    setComments((prev) => [
+      ...prev,
+      {
+        id: data.id,
+        zoneId: data.zone_id,
+        authorName: data.profiles?.name ?? data.profiles?.email ?? "You",
+        body: data.body,
+        resolved: data.resolved,
+        createdAt: data.created_at,
+      },
+    ]);
+    setCommentDraft(zoneId, "");
+  }
+
+  async function toggleCommentResolved(comment: ZoneComment) {
+    const nextResolved = !comment.resolved;
+    const { error } = await supabase
+      .from("zone_comments")
+      .update({ resolved: nextResolved })
+      .eq("id", comment.id);
+    if (error) {
+      reportError("Toggle comment resolved", error);
+      return;
+    }
+    setComments((prev) =>
+      prev.map((c) => (c.id === comment.id ? { ...c, resolved: nextResolved } : c))
+    );
+  }
+
+  async function deleteComment(commentId: string) {
+    if (!window.confirm("Delete this comment?")) return;
+    const { error } = await supabase.from("zone_comments").delete().eq("id", commentId);
+    if (error) {
+      reportError("Delete comment", error);
+      return;
+    }
+    setComments((prev) => prev.filter((c) => c.id !== commentId));
+  }
+
+  function openCommentsForZone(zoneKey: string) {
+    setDrawerTab("comments");
+    setScrollToZoneKey(zoneKey);
+  }
+
   function flashSaved() {
     setSavedAt(new Date());
   }
@@ -214,6 +324,11 @@ export function Canvas({
   visibleZones.forEach((z, i) => zoneNumberMap.set(z.key, i + 2));
 
   const aboveCount = visibleZones.filter((z) => z.tag === "above").length;
+
+  const commentCounts = new Map<string, number>();
+  comments.forEach((c) => {
+    if (!c.resolved) commentCounts.set(c.zoneId, (commentCounts.get(c.zoneId) ?? 0) + 1);
+  });
 
   const coreDecisions = decisions
     .filter((d) => d.parentZoneKey === null)
@@ -351,7 +466,7 @@ export function Canvas({
   }
 
   async function addZone() {
-    const key = `custom${Date.now()}`;
+    const key = `custom${crypto.randomUUID()}`;
     const nonCoreCount = zones.filter((z) => !z.isCore).length;
     const { data: inserted, error } = await supabase
       .from("zones")
@@ -570,39 +685,39 @@ export function Canvas({
   }
 
   return (
-    <div
-      className="relative grid grid-cols-1 gap-6 p-6 lg:grid-cols-[7fr_3fr] print:grid-cols-1 print:gap-3 print:p-0"
-      onMouseMove={handleCanvasMouseMove}
-    >
-      {readOnly && remoteCursor ? (
-        <div
-          className="pointer-events-none absolute z-30 flex -translate-x-1 -translate-y-1 items-center gap-1.5"
-          style={{ left: `${remoteCursor.xPct}%`, top: `${remoteCursor.yPct}%` }}
-        >
-          <span className="h-3 w-3 rounded-full border-2 border-white bg-dupe shadow" />
-          <span className="rounded bg-dupe px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
-            {remoteCursor.name}
-          </span>
-        </div>
-      ) : null}
-
-      <header className="col-span-full flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-        <h1 className="text-base font-semibold tracking-tight text-ink">
-          {session.title}
+    <>
+      <header
+        className="sticky top-0 z-40 flex w-full flex-wrap items-center justify-between gap-3 bg-white px-8 py-4 print:static print:px-0 print:shadow-none"
+        style={{
+          boxShadow:
+            "0 4px 35px 0 rgba(0, 0, 0, 0.10), 0 7px 22px -4px rgba(0, 0, 0, 0.03)",
+        }}
+      >
+        <h1 className="flex items-baseline gap-1.5 tracking-tight text-ink">
+          {titleParts?.clientName ? (
+            <>
+              <span className="text-xl font-bold">{titleParts.clientName}</span>
+              <span className="text-base font-normal text-[#6b6a82]">|</span>
+              <span className="text-base font-normal">{titleParts.title}</span>
+              {titleParts.sessionNumber ? (
+                <span className="text-base font-light italic">
+                  (Session {titleParts.sessionNumber})
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-base font-semibold">
+              {titleParts?.title ?? session.title}
+            </span>
+          )}
         </h1>
-        <div className="print:hidden">
-          <VariationTabs
-            variations={variations}
-            activeId={activeVariationId}
-            onChange={setActiveVariationId}
-          />
-        </div>
         <div className="flex items-center gap-3 print:hidden">
           {!readOnly ? (
             <>
               <span className="text-[10px] text-[#6b6a82]">
                 {savedAt ? `Saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not yet saved this session"}
               </span>
+              <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setEditMode((v) => !v)}
@@ -617,34 +732,37 @@ export function Canvas({
               </button>
               <button
                 type="button"
-                onClick={copyDecisionLog}
-                title="Copy decision log"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] border-line text-ink hover:border-ink"
+                onClick={() =>
+                  setDrawerTab((t) => (t === "decisions" ? null : "decisions"))
+                }
+                title="Decisions panel"
+                className={`flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] ${
+                  drawerTab === "decisions"
+                    ? "border-ink bg-ink text-white"
+                    : "border-line text-ink hover:border-ink"
+                }`}
               >
-                {copyFlash ? (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                    <rect x="9" y="9" width="11" height="11" rx="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
-                )}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <line x1="14" y1="4" x2="14" y2="20" />
+                </svg>
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
-                title="Export to PDF"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] border-line text-ink hover:border-ink"
+                onClick={() =>
+                  setDrawerTab((t) => (t === "comments" ? null : "comments"))
+                }
+                title="Comments"
+                className={`flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] ${
+                  drawerTab === "comments"
+                    ? "border-dupe bg-dupe text-white"
+                    : "border-line text-ink hover:border-ink"
+                }`}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
+                  <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
                 </svg>
               </button>
-
               <div className="relative">
                 <button
                   type="button"
@@ -706,20 +824,84 @@ export function Canvas({
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setTemplateMenuOpen((v) => !v)}
-                  title="Save as template"
+                  onClick={() => setMoreMenuOpen((v) => !v)}
+                  title="More actions"
                   className="flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] border-line text-ink hover:border-ink"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                    <line x1="4" y1="7" x2="20" y2="7" />
+                    <line x1="4" y1="12" x2="20" y2="12" />
+                    <line x1="4" y1="17" x2="20" y2="17" />
                   </svg>
                 </button>
+                {moreMenuOpen ? (
+                  <div className="absolute right-0 top-11 z-20 w-56 rounded-lg border-[1.5px] border-ink bg-white p-1.5 text-left shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        copyDecisionLog();
+                        setMoreMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 flex-shrink-0">
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                      {copyFlash ? "Copied!" : "Copy decision log"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.print();
+                        setMoreMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 flex-shrink-0">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                      Export to PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setTemplateMenuOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 flex-shrink-0">
+                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                      </svg>
+                      Save as template
+                    </button>
+                    <div className="my-1 border-t border-line-soft" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        resetSession();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-cut hover:bg-cut-bg"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 flex-shrink-0">
+                        <polyline points="1 4 1 10 7 10" />
+                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                      </svg>
+                      Reset session
+                    </button>
+                  </div>
+                ) : null}
+
                 {templateMenuOpen ? (
                   <div className="absolute right-0 top-11 z-20 w-72 rounded-lg border-[1.5px] border-ink bg-white p-3 text-left shadow-lg">
                     <p className="mb-2 text-xs font-semibold text-ink">Save as template</p>
                     <p className="mb-2 text-[10px] text-[#9694b0]">
                       Saves the zone/decision structure only (not current tag
-                      values) as a reusable template any Incept staff member
+                      values) as a reusable template any NeuroDesign staff member
                       can start a new session from.
                     </p>
                     <form action={saveAsTemplate} className="flex flex-col gap-2">
@@ -742,18 +924,7 @@ export function Canvas({
                   </div>
                 ) : null}
               </div>
-
-              <button
-                type="button"
-                onClick={resetSession}
-                title="Reset session"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] border-cut text-cut hover:bg-cut-bg"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                  <polyline points="1 4 1 10 7 10" />
-                  <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-                </svg>
-              </button>
+              </div>
             </>
           ) : null}
           <CapTracker
@@ -765,14 +936,14 @@ export function Canvas({
       </header>
 
       {editMode ? (
-        <div className="col-span-full rounded-md border border-dupe bg-dupe-bg px-3 py-2 text-xs font-semibold text-dupe print:hidden">
+        <div className="mx-8 mt-8 rounded-md border border-dupe bg-dupe-bg px-3 py-2 text-xs font-semibold text-dupe print:hidden">
           Edit mode on - click any title, description, or example content to
           edit it directly. Drag-to-reorder is paused while editing.
         </div>
       ) : null}
 
       {errorMessage ? (
-        <div className="col-span-full rounded-md border border-cut bg-cut-bg px-3 py-2 text-xs text-cut print:hidden">
+        <div className="mx-8 mt-8 rounded-md border border-cut bg-cut-bg px-3 py-2 text-xs text-cut print:hidden">
           {errorMessage}
           <button
             type="button"
@@ -784,7 +955,37 @@ export function Canvas({
         </div>
       ) : null}
 
-      <div className={`overflow-hidden rounded-xl border-[1.5px] bg-panel ${editMode ? "border-dupe" : "border-ink"}`}>
+      <div
+        className="relative flex gap-3 px-8 pb-6 pt-8 print:block print:gap-3 print:p-0"
+        onMouseMove={handleCanvasMouseMove}
+      >
+      {readOnly && remoteCursor ? (
+        <div
+          className="pointer-events-none absolute z-30 flex -translate-x-1 -translate-y-1 items-center gap-1.5"
+          style={{ left: `${remoteCursor.xPct}%`, top: `${remoteCursor.yPct}%` }}
+        >
+          <span className="h-3 w-3 rounded-full border-2 border-white bg-dupe shadow" />
+          <span className="rounded bg-dupe px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
+            {remoteCursor.name}
+          </span>
+        </div>
+      ) : null}
+
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="print:hidden">
+          <VariationTabs
+            variations={variations}
+            activeId={activeVariationId}
+            onChange={setActiveVariationId}
+          />
+        </div>
+        <div
+          className="overflow-hidden rounded-xl bg-panel"
+          style={{
+            boxShadow:
+              "0 4px 35px 0 rgba(0, 0, 0, 0.10), 0 7px 22px -4px rgba(0, 0, 0, 0.03)",
+          }}
+        >
         {coreZone ? (
           <ZoneCard
             zone={coreZone}
@@ -793,6 +994,8 @@ export function Canvas({
             onTitleChange={readOnly ? undefined : (title) => updateZoneTitle(coreZone.key, title)}
             onDescriptionChange={readOnly ? undefined : (description) => updateZoneDescription(coreZone.key, description)}
             onExampleContentChange={readOnly ? undefined : (blocks) => updateZoneExampleContent(coreZone.key, blocks)}
+            commentCount={commentCounts.get(coreZone.id) ?? 0}
+            onOpenComments={readOnly ? undefined : () => openCommentsForZone(coreZone.key)}
           />
         ) : null}
         {visibleZones.map((zone) => (
@@ -813,10 +1016,86 @@ export function Canvas({
             onDescriptionChange={readOnly ? undefined : (description) => updateZoneDescription(zone.key, description)}
             onExampleContentChange={readOnly ? undefined : (blocks) => updateZoneExampleContent(zone.key, blocks)}
             hiddenOnScreen={isPrinting && !isInActiveVariation(zone)}
+            commentCount={commentCounts.get(zone.id) ?? 0}
+            onOpenComments={readOnly ? undefined : () => openCommentsForZone(zone.key)}
           />
         ))}
+        </div>
+
+        {!readOnly ? (
+          <button
+            type="button"
+            onClick={addZone}
+            className="flex items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line py-3 text-xs font-semibold text-[#6b6a82] hover:border-dupe hover:bg-dupe-bg hover:text-dupe print:hidden"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Add zone
+          </button>
+        ) : null}
       </div>
 
+      {!readOnly ? (
+        <button
+          type="button"
+          onClick={() => setDrawerTab((t) => (t ? null : "decisions"))}
+          title={drawerTab ? "Collapse panel" : "Expand panel"}
+          className="flex h-8 w-5 flex-shrink-0 items-center justify-center self-start rounded-md border border-line bg-white text-[#9694b0] hover:border-ink hover:text-ink print:hidden"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={`h-3.5 w-3.5 transition-transform ${drawerTab ? "" : "rotate-180"}`}>
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      ) : null}
+
+      <div
+        className={`flex flex-col overflow-hidden transition-all duration-300 print:!block print:!w-full print:overflow-visible ${
+          drawerTab ? "w-96" : "w-0"
+        }`}
+      >
+        <div className="flex w-96 flex-1 flex-col gap-1">
+        {!readOnly ? (
+          <div className="mb-2 flex gap-1.5 print:hidden">
+            <button
+              type="button"
+              onClick={() => setDrawerTab("decisions")}
+              className={`flex-1 rounded-md border px-3 py-1.5 text-xs font-semibold ${
+                drawerTab === "decisions"
+                  ? "border-ink bg-ink text-white"
+                  : "border-line text-[#6b6a82] hover:border-ink hover:text-ink"
+              }`}
+            >
+              Decisions
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerTab("comments")}
+              className={`flex-1 rounded-md border px-3 py-1.5 text-xs font-semibold ${
+                drawerTab === "comments"
+                  ? "border-dupe bg-dupe text-white"
+                  : "border-line text-[#6b6a82] hover:border-dupe hover:text-dupe"
+              }`}
+            >
+              Comments
+            </button>
+          </div>
+        ) : null}
+
+        {drawerTab === "comments" ? (
+          <CommentsPanel
+            zones={zones}
+            zoneNumberMap={zoneNumberMap}
+            comments={comments}
+            drafts={commentDrafts}
+            onDraftChange={setCommentDraft}
+            onPost={postComment}
+            onToggleResolved={toggleCommentResolved}
+            onDelete={deleteComment}
+            scrollToZoneKey={scrollToZoneKey}
+          />
+        ) : (
       <div className="flex flex-col gap-1">
         <PanelRow title="Core content" number="z1">
           <p className="text-xs leading-relaxed text-[#6b6a82]">
@@ -889,21 +1168,11 @@ export function Canvas({
             </div>
           );
         })}
-
-        {!readOnly ? (
-          <button
-            type="button"
-            onClick={addZone}
-            className="mt-3 flex items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line py-3 text-xs font-semibold text-[#6b6a82] hover:border-dupe hover:bg-dupe-bg hover:text-dupe print:hidden"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            Add zone
-          </button>
-        ) : null}
       </div>
-    </div>
+        )}
+        </div>
+      </div>
+      </div>
+    </>
   );
 }

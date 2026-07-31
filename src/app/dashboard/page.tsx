@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createProject, createSession } from "./actions";
+import { DeleteProjectButton } from "./delete-project-button";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -41,7 +42,7 @@ export default async function DashboardPage() {
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-8 p-8">
       <header className="flex items-center justify-between border-b border-line pb-3">
         <h1 className="text-base font-semibold tracking-tight text-ink">
-          Incept Decision Canvas
+          NeuroDesign™ Decision Canvas
         </h1>
         <div className="flex items-center gap-4">
           <Link
@@ -53,6 +54,34 @@ export default async function DashboardPage() {
           <span className="text-xs text-[#6b6a82]">{user.email}</span>
         </div>
       </header>
+
+      <section className="rounded-xl border-[1.5px] border-dashed border-line p-5">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
+          New project
+        </h2>
+        <form action={createProject} className="flex flex-wrap gap-2">
+          <input
+            type="text"
+            name="client_name"
+            required
+            placeholder="Client name"
+            className="flex-1 rounded-md border border-line px-2.5 py-1.5 text-sm text-ink outline-none focus:border-ink"
+          />
+          <input
+            type="text"
+            name="title"
+            required
+            placeholder="Project title"
+            className="flex-1 rounded-md border border-line px-2.5 py-1.5 text-sm text-ink outline-none focus:border-ink"
+          />
+          <button
+            type="submit"
+            className="rounded-md bg-ink px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-white"
+          >
+            Create
+          </button>
+        </form>
+      </section>
 
       <section className="flex flex-col gap-4">
         {(projects ?? []).map((project) => (
@@ -69,12 +98,18 @@ export default async function DashboardPage() {
                   {project.title}
                 </h2>
               </div>
-              <Link
-                href={`/projects/${project.id}/setup`}
-                className="text-xs text-dupe hover:underline"
-              >
-                Project setup
-              </Link>
+              <div className="flex items-center gap-3">
+                <Link
+                  href={`/projects/${project.id}/setup`}
+                  className="text-xs text-dupe hover:underline"
+                >
+                  Project setup
+                </Link>
+                <DeleteProjectButton
+                  projectId={project.id}
+                  projectTitle={project.title}
+                />
+              </div>
             </div>
 
             <ul className="mb-3 flex flex-col gap-1">
@@ -141,37 +176,9 @@ export default async function DashboardPage() {
 
         {(projects ?? []).length === 0 ? (
           <p className="text-sm text-[#6b6a82]">
-            No projects yet — create one below.
+            No projects yet — create one above.
           </p>
         ) : null}
-      </section>
-
-      <section className="rounded-xl border-[1.5px] border-dashed border-line p-5">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
-          New project
-        </h2>
-        <form action={createProject} className="flex flex-wrap gap-2">
-          <input
-            type="text"
-            name="client_name"
-            required
-            placeholder="Client name"
-            className="flex-1 rounded-md border border-line px-2.5 py-1.5 text-sm text-ink outline-none focus:border-ink"
-          />
-          <input
-            type="text"
-            name="title"
-            required
-            placeholder="Project title"
-            className="flex-1 rounded-md border border-line px-2.5 py-1.5 text-sm text-ink outline-none focus:border-ink"
-          />
-          <button
-            type="submit"
-            className="rounded-md bg-ink px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-white"
-          >
-            Create
-          </button>
-        </form>
       </section>
     </main>
   );

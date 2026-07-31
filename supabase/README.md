@@ -18,8 +18,8 @@ account-creation step only Clint can do. Steps:
 3. **Run the migrations**, in order, via the SQL editor (or `supabase db
    push` if you set up the CLI and link the project):
    - `migrations/0001_init.sql` — schema, RLS, triggers.
-   - Sign in to the app once with `clint@incept.agency` so a `profiles` row
-     exists.
+   - Sign in to the app once with a `@neurodesign.consulting` email so a
+     `profiles` row exists.
    - `migrations/0002_seed_template.sql` — seeds the "Standard PDP Decision
      Framework" template (the SMEG zones from the prototype) owned by that
      profile. Safe to re-run.

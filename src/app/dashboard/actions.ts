@@ -29,6 +29,17 @@ export async function createProject(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
+// Cascades at the DB level (sessions/zones/decisions/variations all cascade
+// from projects via FK ON DELETE CASCADE) - RLS's "owner full access" policy
+// already scopes this to the caller's own projects.
+export async function deleteProject(projectId: string) {
+  await requireUserId();
+  const supabase = await createClient();
+  const { error } = await supabase.from("projects").delete().eq("id", projectId);
+  if (error) throw new Error(`deleteProject: ${error.message}`);
+  revalidatePath("/dashboard");
+}
+
 // Single entry point for "New session": blank (no source_session_id — still
 // prefills the project's default named variations from the setup screen) or
 // cloned from a template / any other session (cross-project duplication is

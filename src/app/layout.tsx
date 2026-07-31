@@ -9,8 +9,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Incept Decision Canvas",
-  description: "Live decision-tagging tool for Incept client workshops.",
+  title: "NeuroDesign™ Decision Canvas",
+  description: "Live decision-tagging tool for NeuroDesign™ client workshops.",
 };
 
 export default function RootLayout({

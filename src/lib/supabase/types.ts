@@ -269,6 +269,43 @@ export type Database = {
           },
         ];
       };
+      zone_comments: {
+        Row: {
+          id: string;
+          zone_id: string;
+          author_id: string | null;
+          body: string;
+          resolved: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          zone_id: string;
+          author_id?: string | null;
+          body: string;
+          resolved?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["zone_comments"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "zone_comments_zone_id_fkey";
+            columns: ["zone_id"];
+            isOneToOne: false;
+            referencedRelation: "zones";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "zone_comments_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       session_viewer_grants: {
         Row: { session_id: string; viewer_id: string; granted_at: string };
         Insert: {

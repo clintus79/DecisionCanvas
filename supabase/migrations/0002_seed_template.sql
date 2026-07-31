@@ -17,9 +17,9 @@ declare
   v_zone_id uuid;
   v_installation_zone_id uuid;
 begin
-  select id into v_owner_id from public.profiles where email = 'clint@incept.agency' limit 1;
+  select id into v_owner_id from public.profiles order by created_at limit 1;
   if v_owner_id is null then
-    raise exception 'No profile for clint@incept.agency yet — sign in to the app once, then re-run this seed.';
+    raise exception 'No profiles yet — sign in to the app once, then re-run this seed.';
   end if;
 
   delete from public.sessions

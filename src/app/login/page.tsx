@@ -1,16 +1,19 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-const ALLOWED_DOMAIN = "incept.agency";
+const ALLOWED_DOMAIN = "neurodesign.consulting";
 
-export default function LoginPage() {
+function LoginForm() {
+  const searchParams = useSearchParams();
+  const callbackError = searchParams.get("error");
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">(
-    "idle"
+    callbackError ? "error" : "idle"
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(callbackError);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -42,10 +45,13 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-xl border-[1.5px] border-ink bg-panel p-8">
+    <main
+      className="flex flex-1 items-center justify-center bg-cover bg-center px-4"
+      style={{ backgroundImage: "url('/login-bg.png')" }}
+    >
+      <div className="w-full max-w-sm rounded-xl bg-panel p-8 shadow-xl">
         <h1 className="mb-1 text-base font-semibold tracking-tight text-ink">
-          Incept Decision Canvas
+          NeuroDesign™ Decision Canvas
         </h1>
         <p className="mb-6 text-xs text-[#6b6a82]">
           Sign in with your @{ALLOWED_DOMAIN} email to continue.
@@ -68,7 +74,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={status === "sending"}
-              className="rounded-md bg-ink px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-60"
+              className="rounded-md bg-[#ec536f] px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-60"
             >
               {status === "sending" ? "Sending link..." : "Send sign-in link"}
             </button>
@@ -79,5 +85,13 @@ export default function LoginPage() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }
