@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+:root {
+  /* Ported 1:1 from the prototype's :root custom properties */
+  --ink: #333247;
+  --line: #9694b0;
+  --line-soft: #bfbdd9;
+  --paper: #f3f3f3;
+  --panel: #ffffff;
+
+  --above: #2f6f4f;
+  --above-bg: #e7f2ec;
+  --lower: #8a6d1f;
+  --lower-bg: #f5efdd;
+  --dupe: #5d5a88;
+  --dupe-bg: #eceaf5;
+  --cut: #a33d3d;
+  --cut-bg: #f6e7e7;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-paper: var(--paper);
+  --color-panel: var(--panel);
+
+  --color-above: var(--above);
+  --color-above-bg: var(--above-bg);
+  --color-lower: var(--lower);
+  --color-lower-bg: var(--lower-bg);
+  --color-dupe: var(--dupe);
+  --color-dupe-bg: var(--dupe-bg);
+  --color-cut: var(--cut);
+  --color-cut-bg: var(--cut-bg);
+
+  --font-sans: var(--font-inter);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+}
