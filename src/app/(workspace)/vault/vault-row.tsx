@@ -15,7 +15,7 @@ export function VaultRow({
     <li className="flex items-center justify-between gap-3 rounded-md border border-line bg-white px-3 py-2">
       <div className="min-w-0">
         <p className="truncate text-sm text-ink">{title}</p>
-        <p className="truncate text-[10px] text-[#9694b0]">{meta}</p>
+        <p className="truncate text-[10px] text-muted-text">{meta}</p>
       </div>
       <div className="flex flex-shrink-0 gap-2">
         <button

@@ -63,7 +63,7 @@ export default async function DashboardPage() {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-base font-semibold tracking-tight text-ink">Clients</h1>
-          <p className="text-xs text-[#6b6a82]">
+          <p className="text-xs text-muted-text">
             Open a client to work in a workspace scoped to just them — safe to share your
             screen from there.
           </p>
@@ -77,7 +77,7 @@ export default async function DashboardPage() {
       </div>
 
       {cards.length === 0 ? (
-        <p className="text-xs text-[#9694b0]">
+        <p className="text-xs text-muted-text">
           No clients yet. Create one to get started.
         </p>
       ) : (

@@ -34,7 +34,7 @@ export default async function ClientEditPage({
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-8">
       <div className="flex items-start justify-between">
-        <p className="text-xs text-[#6b6a82]">Edit client</p>
+        <p className="text-xs text-muted-text">Edit client</p>
         <CloseButton />
       </div>
 
@@ -49,7 +49,7 @@ export default async function ClientEditPage({
       </div>
 
       <section className="rounded-xl border-[1.5px] border-ink bg-panel p-5">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-text">
           Client name
         </h2>
         <form
@@ -76,7 +76,7 @@ export default async function ClientEditPage({
       </section>
 
       <section className="rounded-xl border-[1.5px] border-ink bg-panel p-5">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-text">
           Projects
         </h2>
         <ProjectsEditor initialProjects={projects ?? []} />

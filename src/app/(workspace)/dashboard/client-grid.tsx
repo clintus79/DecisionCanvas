@@ -30,7 +30,7 @@ export function ClientGrid({ clients }: { clients: ClientCardData[] }) {
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9694b0]">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-text">
             <circle cx="11" cy="11" r="7" />
             <path d="m21 21-4.3-4.3" />
           </svg>
@@ -45,6 +45,7 @@ export function ClientGrid({ clients }: { clients: ClientCardData[] }) {
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value as SortMode)}
+          aria-label="Sort clients"
           className="rounded-md border border-line px-2.5 py-2 text-sm text-ink outline-none focus:border-ink"
         >
           <option value="recent">Most recent</option>
@@ -53,7 +54,7 @@ export function ClientGrid({ clients }: { clients: ClientCardData[] }) {
       </div>
 
       {filtered.length === 0 ? (
-        <p className="text-xs text-[#9694b0]">No clients match &quot;{query}&quot;.</p>
+        <p className="text-xs text-muted-text">No clients match &quot;{query}&quot;.</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {filtered.map((client) => (
@@ -77,13 +78,13 @@ export function ClientGrid({ clients }: { clients: ClientCardData[] }) {
               <div className="flex gap-3">
                 <div className="flex-1 rounded-lg bg-paper p-3 text-center">
                   <p className="text-lg font-bold text-dupe">{client.projectCount}</p>
-                  <p className="text-[10px] text-[#6b6a82]">
+                  <p className="text-[10px] text-muted-text">
                     {client.projectCount === 1 ? "Project" : "Projects"}
                   </p>
                 </div>
                 <div className="flex-1 rounded-lg bg-paper p-3 text-center">
                   <p className="text-lg font-bold text-dupe">{client.pageCount}</p>
-                  <p className="text-[10px] text-[#6b6a82]">
+                  <p className="text-[10px] text-muted-text">
                     {client.pageCount === 1 ? "Page" : "Pages"}
                   </p>
                 </div>

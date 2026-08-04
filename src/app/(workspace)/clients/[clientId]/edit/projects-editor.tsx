@@ -51,7 +51,7 @@ export function ProjectsEditor({ initialProjects }: { initialProjects: Project[]
             draggedId === project.id ? "opacity-50" : ""
           }`}
         >
-          <span className="cursor-grab text-[#9694b0]" title="Drag to reorder">
+          <span className="cursor-grab text-muted-text" title="Drag to reorder">
             ⠿
           </span>
           {renamingId === project.id ? (
@@ -92,13 +92,13 @@ export function ProjectsEditor({ initialProjects }: { initialProjects: Project[]
           <button
             type="button"
             onClick={() => handleArchive(project)}
-            className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-[#6b6a82] hover:border-cut hover:text-cut"
+            className="rounded-md border border-line px-2.5 py-1 text-xs font-semibold text-muted-text hover:border-cut hover:text-cut"
           >
             Archive
           </button>
         </li>
       ))}
-      {projects.length === 0 ? <li className="text-xs text-[#9694b0]">No projects.</li> : null}
+      {projects.length === 0 ? <li className="text-xs text-muted-text">No projects.</li> : null}
     </ul>
   );
 }

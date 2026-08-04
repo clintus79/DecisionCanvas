@@ -42,7 +42,7 @@ function Chevron({ open }: { open: boolean }) {
       strokeWidth={2.5}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-2.5 w-2.5 flex-shrink-0 text-[#9694b0] transition-transform"
+      className="h-2.5 w-2.5 flex-shrink-0 text-muted-text transition-transform"
       style={{ transform: open ? "rotate(90deg)" : "rotate(0deg)" }}
     >
       <path d="M9 6l6 6-6 6" />
@@ -83,7 +83,7 @@ function DocumentIcon() {
       strokeWidth={1.75}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-3 w-3 flex-shrink-0 text-[#9694b0]"
+      className="h-3 w-3 flex-shrink-0 text-muted-text"
     >
       <path d="M6 3.5a1 1 0 0 1 1-1h6.5L18 6.75V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3.5Z" />
       <path d="M13.5 2.5V7H18" />
@@ -120,21 +120,25 @@ function RowMenu({ items }: { items: MenuItem[] }) {
     <div ref={ref} className="relative flex-shrink-0">
       <button
         type="button"
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="flex h-5 w-5 items-center justify-center rounded text-[#9694b0] opacity-0 hover:bg-line-soft hover:text-ink group-hover:opacity-100"
+        className="flex h-5 w-5 items-center justify-center rounded text-muted-text opacity-0 hover:bg-line-soft hover:text-ink group-hover:opacity-100"
       >
         <KebabIcon />
       </button>
       {open ? (
-        <div className="absolute right-0 top-6 z-20 min-w-[140px] rounded-md border border-line bg-white py-1 shadow-lg">
+        <div role="menu" className="absolute right-0 top-6 z-20 min-w-[140px] rounded-md border border-line bg-white py-1 shadow-lg">
           {items.map((item) => (
             <button
               key={item.label}
               type="button"
+              role="menuitem"
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -456,7 +460,7 @@ export function NavTree({
           style={{ paddingLeft: `${ownPadding}px` }}
         >
           <span className="mr-1 flex-shrink-0"><DocumentIcon /></span>
-          <span className="mr-1 flex-shrink-0 whitespace-nowrap text-xs font-medium tabular-nums text-[#9694b0]">
+          <span className="mr-1 flex-shrink-0 whitespace-nowrap text-xs font-medium tabular-nums text-muted-text">
             {number}
           </span>
           {renamingId === page.id ? (
@@ -474,7 +478,7 @@ export function NavTree({
               href={`/pages/${page.id}`}
               draggable={false}
               className={`min-w-0 flex-1 truncate font-medium ${
-                isActive ? "text-ink" : "text-[#6b6a82] hover:text-ink"
+                isActive ? "text-ink" : "text-muted-text hover:text-ink"
               }`}
             >
               {page.title}
@@ -484,8 +488,9 @@ export function NavTree({
             <Link
               href={`/pages/${page.id}/add-sub-page?number=${encodeURIComponent(number)}&title=${encodeURIComponent(page.title)}`}
               title="Add sub-page"
+              aria-label="Add sub-page"
               draggable={false}
-              className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-[#9694b0] opacity-0 hover:bg-line-soft hover:text-ink group-hover:opacity-100"
+              className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-text opacity-0 hover:bg-line-soft hover:text-ink group-hover:opacity-100"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-3.5 w-3.5">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -531,7 +536,7 @@ export function NavTree({
         <button
           type="button"
           onClick={() => exitClientWorkspace()}
-          className="flex items-center gap-1.5 border-b border-line-soft px-3 py-2.5 text-left text-xs font-semibold text-[#6b6a82] hover:text-ink"
+          className="flex items-center gap-1.5 border-b border-line-soft px-3 py-2.5 text-left text-xs font-semibold text-muted-text hover:text-ink"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 flex-shrink-0">
             <path d="M15 18l-6-6 6-6" />
@@ -546,6 +551,8 @@ export function NavTree({
             <div className="group flex w-full items-center gap-2.5 px-3 py-3 hover:bg-paper">
               <button
                 type="button"
+                aria-hidden="true"
+                tabIndex={-1}
                 onClick={() => toggleClient(client.id)}
                 className="relative flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-line-soft text-[10px] font-bold text-ink"
               >
@@ -575,7 +582,8 @@ export function NavTree({
               <Link
                 href={`/projects/new?clientId=${client.id}`}
                 title="New project"
-                className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-[#9694b0] opacity-0 hover:bg-line-soft hover:text-ink group-hover:opacity-100"
+                aria-label="New project"
+                className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-text opacity-0 hover:bg-line-soft hover:text-ink group-hover:opacity-100"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-3.5 w-3.5">
                   <line x1="12" y1="5" x2="12" y2="19" />
@@ -611,6 +619,8 @@ export function NavTree({
                       >
                         <button
                           type="button"
+                          aria-hidden="true"
+                          tabIndex={-1}
                           onClick={() => toggleProject(project.id)}
                           className="relative flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center"
                         >
@@ -631,7 +641,8 @@ export function NavTree({
                         <Link
                           href={`/projects/${project.id}/setup`}
                           title="New page"
-                          className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-[#9694b0] opacity-0 hover:bg-line-soft hover:text-ink group-hover:opacity-100"
+                          aria-label="New page"
+                          className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-text opacity-0 hover:bg-line-soft hover:text-ink group-hover:opacity-100"
                         >
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-3.5 w-3.5">
                             <line x1="12" y1="5" x2="12" y2="19" />
@@ -656,7 +667,7 @@ export function NavTree({
                           ) : null}
                           {project.pages.length === 0 ? (
                             <p
-                              className="truncate py-1.5 pr-3 text-xs text-[#9694b0]"
+                              className="truncate py-1.5 pr-3 text-xs text-muted-text"
                               style={{ paddingLeft: `${PAGE_INDENT}px` }}
                             >
                               No pages yet
@@ -681,7 +692,7 @@ export function NavTree({
       </Link>
       <Link
         href="/vault"
-        className="px-3 pb-3 text-left text-xs font-semibold text-[#9694b0] hover:text-ink hover:underline"
+        className="px-3 pb-3 text-left text-xs font-semibold text-muted-text hover:text-ink hover:underline"
       >
         Archive / Vault
       </Link>

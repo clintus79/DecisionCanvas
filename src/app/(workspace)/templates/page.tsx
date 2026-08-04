@@ -23,7 +23,7 @@ export default async function TemplatesPage() {
           ← Dashboard
         </Link>
         <h1 className="mt-2 text-base font-semibold text-ink">Templates</h1>
-        <p className="text-xs text-[#6b6a82]">
+        <p className="text-xs text-muted-text">
           Shared across the team — reuse from a project&apos;s &quot;New
           page&quot; picker, or save one from an open page.
         </p>
@@ -44,7 +44,7 @@ export default async function TemplatesPage() {
           </li>
         ))}
         {(templates ?? []).length === 0 ? (
-          <p className="text-sm text-[#6b6a82]">No templates saved yet.</p>
+          <p className="text-sm text-muted-text">No templates saved yet.</p>
         ) : null}
       </ul>
     </main>

@@ -15,7 +15,7 @@ export function CapTracker({
       }`}
     >
       <span>Above the fold</span>
-      <span className={`flex items-center gap-1 ${over ? "font-bold text-cut" : "text-[#6b6a82]"}`}>
+      <span className={`flex items-center gap-1 ${over ? "font-bold text-cut" : "text-muted-text"}`}>
         {count} /
         {onCapChange ? (
           <input
@@ -23,6 +23,7 @@ export function CapTracker({
             min={0}
             value={cap}
             title="Above-the-fold cap for this session"
+            aria-label="Above-the-fold cap for this session"
             onChange={(e) => {
               const next = Number(e.target.value);
               if (Number.isFinite(next) && next >= 0) onCapChange(next);

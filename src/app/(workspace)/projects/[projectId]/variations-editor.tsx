@@ -36,7 +36,7 @@ export function VariationsEditor({
             <button
               type="button"
               onClick={() => setNames(names.filter((_, idx) => idx !== i))}
-              className="rounded-md border border-line px-2 py-1.5 text-xs text-[#6b6a82] hover:border-cut hover:text-cut"
+              className="rounded-md border border-line px-2 py-1.5 text-xs text-muted-text hover:border-cut hover:text-cut"
             >
               Remove
             </button>
@@ -48,7 +48,7 @@ export function VariationsEditor({
         <button
           type="button"
           onClick={() => setNames([...names, ""])}
-          className="rounded-md border-[1.5px] border-dashed border-line px-3 py-1.5 text-xs font-semibold text-[#6b6a82] hover:border-dupe hover:text-dupe"
+          className="rounded-md border-[1.5px] border-dashed border-line px-3 py-1.5 text-xs font-semibold text-muted-text hover:border-dupe hover:text-dupe"
         >
           + Add variation
         </button>
@@ -59,7 +59,7 @@ export function VariationsEditor({
           Save
         </button>
       </div>
-      <p className="text-xs text-[#9694b0]">
+      <p className="text-xs text-muted-text">
         These prefill new pages created under this project — each page
         keeps its own editable copy afterwards (a zone can still be scoped to
         one or more of these once a page&apos;s canvas is built out).

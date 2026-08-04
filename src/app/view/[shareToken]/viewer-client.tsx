@@ -81,7 +81,7 @@ export function ViewerClient({ shareToken }: { shareToken: string }) {
   if (state.status === "loading") {
     return (
       <main className="flex min-h-screen items-center justify-center">
-        <p className="text-sm text-[#6b6a82]">Loading...</p>
+        <p className="text-sm text-muted-text">Loading...</p>
       </main>
     );
   }

@@ -8,7 +8,7 @@ export function CloseButton() {
     <button
       type="button"
       onClick={() => router.back()}
-      className="text-xs font-semibold text-[#6b6a82] hover:text-ink"
+      className="text-xs font-semibold text-muted-text hover:text-ink"
     >
       Close ✕
     </button>

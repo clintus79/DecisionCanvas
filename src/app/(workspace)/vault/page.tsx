@@ -58,14 +58,14 @@ export default async function VaultPage() {
           ← Dashboard
         </Link>
         <h1 className="mt-2 text-base font-semibold text-ink">Archive / Vault</h1>
-        <p className="text-xs text-[#6b6a82]">
+        <p className="text-xs text-muted-text">
           Archived clients, projects, and pages. Restore brings an item back to the nav tree; delete is
           permanent.
         </p>
       </div>
 
       <section className="rounded-xl border-[1.5px] border-ink bg-panel p-5">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-text">
           Clients
         </h2>
         <ul className="flex flex-col gap-2">
@@ -85,13 +85,13 @@ export default async function VaultPage() {
             />
           ))}
           {(clients ?? []).length === 0 ? (
-            <li className="text-xs text-[#9694b0]">No archived clients.</li>
+            <li className="text-xs text-muted-text">No archived clients.</li>
           ) : null}
         </ul>
       </section>
 
       <section className="rounded-xl border-[1.5px] border-ink bg-panel p-5">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-text">
           Projects
         </h2>
         <ul className="flex flex-col gap-2">
@@ -111,13 +111,13 @@ export default async function VaultPage() {
             />
           ))}
           {(projects ?? []).length === 0 ? (
-            <li className="text-xs text-[#9694b0]">No archived projects.</li>
+            <li className="text-xs text-muted-text">No archived projects.</li>
           ) : null}
         </ul>
       </section>
 
       <section className="rounded-xl border-[1.5px] border-ink bg-panel p-5">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-text">
           Pages
         </h2>
         <ul className="flex flex-col gap-2">
@@ -137,7 +137,7 @@ export default async function VaultPage() {
             />
           ))}
           {(pages ?? []).length === 0 ? (
-            <li className="text-xs text-[#9694b0]">No archived pages.</li>
+            <li className="text-xs text-muted-text">No archived pages.</li>
           ) : null}
         </ul>
       </section>

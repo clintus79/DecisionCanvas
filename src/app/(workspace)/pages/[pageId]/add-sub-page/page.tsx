@@ -56,7 +56,7 @@ export default async function AddSubPagePage({
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-8">
       <div className="flex items-start justify-between">
-        <p className="text-xs text-[#6b6a82]">Under: {underLabel}</p>
+        <p className="text-xs text-muted-text">Under: {underLabel}</p>
         <CloseButton />
       </div>
 
@@ -115,10 +115,10 @@ export default async function AddSubPagePage({
 
       {project ? (
         <section className="rounded-xl border-[1.5px] border-ink bg-panel p-5">
-          <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
+          <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-text">
             Named variations
           </h2>
-          <p className="mb-3 text-xs text-[#6b6a82]">
+          <p className="mb-3 text-xs text-muted-text">
             Used for a blank sub-page only — a sub-page created from a template or duplicated
             from another page uses that source&apos;s own variations instead.
           </p>
