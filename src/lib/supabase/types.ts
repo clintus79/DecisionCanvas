@@ -49,22 +49,58 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
         Relationships: [];
       };
-      projects: {
+      clients: {
         Row: {
           id: string;
           owner_id: string;
-          client_name: string;
-          title: string;
-          default_variation_names: string[];
+          name: string;
+          logo_url: string | null;
+          sort_order: number;
+          archived_at: string | null;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
           owner_id: string;
-          client_name: string;
+          name: string;
+          logo_url?: string | null;
+          sort_order?: number;
+          archived_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["clients"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "clients_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      projects: {
+        Row: {
+          id: string;
+          owner_id: string;
+          client_id: string;
+          title: string;
+          default_variation_names: string[];
+          sort_order: number;
+          archived_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          client_id: string;
           title: string;
           default_variation_names?: string[];
+          sort_order?: number;
+          archived_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -75,6 +111,13 @@ export type Database = {
             columns: ["owner_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "projects_client_id_fkey";
+            columns: ["client_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
             referencedColumns: ["id"];
           },
         ];
@@ -89,6 +132,10 @@ export type Database = {
           above_fold_cap: number;
           sharing_enabled: boolean;
           share_token: string;
+          sort_order: number;
+          archived_at: string | null;
+          version: string;
+          parent_session_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -101,6 +148,10 @@ export type Database = {
           above_fold_cap?: number;
           sharing_enabled?: boolean;
           share_token?: string;
+          sort_order?: number;
+          archived_at?: string | null;
+          version?: string;
+          parent_session_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -118,6 +169,13 @@ export type Database = {
             columns: ["owner_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "sessions_parent_session_id_fkey";
+            columns: ["parent_session_id"];
+            isOneToOne: false;
+            referencedRelation: "sessions";
             referencedColumns: ["id"];
           },
         ];

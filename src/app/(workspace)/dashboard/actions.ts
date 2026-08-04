@@ -14,30 +14,30 @@ async function requireUserId() {
   return user.id;
 }
 
-export async function createProject(formData: FormData) {
+// Used by the dedicated "Add a new project" screen, where the client is
+// picked from a dropdown of existing clients (already has an id) rather than
+// typed as free text.
+export async function createProjectWithClientId(formData: FormData) {
   const ownerId = await requireUserId();
-  const clientName = String(formData.get("client_name") ?? "").trim();
+  const clientId = String(formData.get("client_id") ?? "");
   const title = String(formData.get("title") ?? "").trim();
-  if (!clientName || !title) return;
+  if (!clientId || !title) return;
 
   const supabase = await createClient();
-  const { error } = await supabase
+  const { count } = await supabase
     .from("projects")
-    .insert({ owner_id: ownerId, client_name: clientName, title });
-  if (error) throw new Error(`createProject: ${error.message}`);
+    .select("id", { count: "exact", head: true })
+    .eq("client_id", clientId);
 
-  revalidatePath("/dashboard");
-}
+  const { data: project, error } = await supabase
+    .from("projects")
+    .insert({ owner_id: ownerId, client_id: clientId, title, sort_order: count ?? 0 })
+    .select("id")
+    .single();
+  if (error) throw new Error(`createProjectWithClientId: ${error.message}`);
 
-// Cascades at the DB level (sessions/zones/decisions/variations all cascade
-// from projects via FK ON DELETE CASCADE) - RLS's "owner full access" policy
-// already scopes this to the caller's own projects.
-export async function deleteProject(projectId: string) {
-  await requireUserId();
-  const supabase = await createClient();
-  const { error } = await supabase.from("projects").delete().eq("id", projectId);
-  if (error) throw new Error(`deleteProject: ${error.message}`);
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
+  redirect(`/projects/${project.id}/setup`);
 }
 
 // Single entry point for "New session": blank (no source_session_id — still
@@ -74,7 +74,8 @@ export async function createSession(formData: FormData) {
     if (insertError) throw new Error(`createSession (insert): ${insertError.message}`);
 
     await cloneSessionStructure(supabase, sourceSessionId, session.id);
-    redirect(`/sessions/${session.id}`);
+    revalidatePath("/dashboard", "layout");
+    redirect(`/pages/${session.id}`);
   }
 
   const { data: project, error: projectError } = await supabase
@@ -99,7 +100,67 @@ export async function createSession(formData: FormData) {
     if (variationsError) throw new Error(`createSession (variations): ${variationsError.message}`);
   }
 
-  redirect(`/sessions/${session.id}`);
+  revalidatePath("/dashboard", "layout");
+  redirect(`/pages/${session.id}`);
+}
+
+// Same shape as createSession (blank or cloned from a template/other page),
+// but nests the new page under parentPageId instead of adding it as a
+// top-level page of the project.
+export async function createSubPage(formData: FormData) {
+  const ownerId = await requireUserId();
+  const parentPageId = String(formData.get("parent_page_id") ?? "");
+  const title = String(formData.get("title") ?? "").trim();
+  const sourceSessionId = String(formData.get("source_session_id") ?? "");
+  if (!parentPageId || !title) return;
+
+  const supabase = await createClient();
+
+  const { data: parent, error: parentError } = await supabase
+    .from("sessions")
+    .select("project_id, above_fold_cap")
+    .eq("id", parentPageId)
+    .single();
+  if (parentError) throw new Error(`createSubPage (read parent): ${parentError.message}`);
+
+  const { count } = await supabase
+    .from("sessions")
+    .select("id", { count: "exact", head: true })
+    .eq("parent_session_id", parentPageId);
+
+  const { data: session, error: insertError } = await supabase
+    .from("sessions")
+    .insert({
+      owner_id: ownerId,
+      project_id: parent.project_id,
+      parent_session_id: parentPageId,
+      title,
+      above_fold_cap: parent.above_fold_cap,
+      sort_order: count ?? 0,
+    })
+    .select("id")
+    .single();
+  if (insertError) throw new Error(`createSubPage (insert): ${insertError.message}`);
+
+  if (sourceSessionId) {
+    await cloneSessionStructure(supabase, sourceSessionId, session.id);
+  } else if (parent.project_id) {
+    const { data: project } = await supabase
+      .from("projects")
+      .select("default_variation_names")
+      .eq("id", parent.project_id)
+      .single();
+    const names = project?.default_variation_names ?? [];
+    if (names.length) {
+      const { error: variationsError } = await supabase.from("variations").insert(
+        names.map((name, i) => ({ session_id: session.id, name, sort_order: i }))
+      );
+      if (variationsError) throw new Error(`createSubPage (variations): ${variationsError.message}`);
+    }
+  }
+
+  revalidatePath("/dashboard", "layout");
+  redirect(`/pages/${session.id}`);
 }
 
 export async function saveAsTemplate(formData: FormData) {

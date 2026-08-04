@@ -25,7 +25,7 @@ export default async function TemplatesPage() {
         <h1 className="mt-2 text-base font-semibold text-ink">Templates</h1>
         <p className="text-xs text-[#6b6a82]">
           Shared across the team — reuse from a project&apos;s &quot;New
-          session&quot; picker, or save one from an open session.
+          page&quot; picker, or save one from an open page.
         </p>
       </div>
 
@@ -36,7 +36,7 @@ export default async function TemplatesPage() {
             className="rounded-lg border-[1.5px] border-ink bg-panel p-4"
           >
             <Link
-              href={`/sessions/${t.id}`}
+              href={`/pages/${t.id}`}
               className="text-sm font-semibold text-dupe hover:underline"
             >
               {t.title}

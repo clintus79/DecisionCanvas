@@ -5,9 +5,10 @@ import { createClient } from "@/lib/supabase/client";
 import type { ExampleContentBlock, ZoneTagValue } from "@/lib/supabase/types";
 import type { CanvasDecision, CanvasSession, CanvasVariation, CanvasZone } from "@/lib/canvas/types";
 import { loadCanvasData } from "@/lib/canvas/load-canvas-data";
-import { saveAsTemplate } from "@/app/dashboard/actions";
+import { saveAsTemplate } from "@/app/(workspace)/dashboard/actions";
 import { TAG_LABELS } from "@/lib/canvas/tag-colors";
 import { ZoneCard } from "./ZoneCard";
+import { CoreZoneCard } from "./CoreZoneCard";
 import { PanelRow } from "./PanelRow";
 import { SelectRow, type SelectRowOption } from "./SelectRow";
 import { CapTracker } from "./CapTracker";
@@ -45,10 +46,14 @@ export function Canvas({
   presenterName,
 }: {
   session: CanvasSession;
-  /** "<Client Name> | <Session title> (Session <N>)" - falls back to
-   * session.title alone (e.g. for the read-only viewer, or a template with
-   * no project). */
-  titleParts?: { clientName: string | null; title: string; sessionNumber: number | null };
+  /** "<Client Name> | <Page title> (Page <N>)" - falls back to session.title
+   * alone (e.g. for the read-only viewer, or a template with no project). */
+  titleParts?: {
+    clientName: string | null;
+    projectName: string | null;
+    title: string;
+    pageNumber: string | null;
+  };
   initialZones: CanvasZone[];
   initialDecisions: CanvasDecision[];
   variations: CanvasVariation[];
@@ -66,6 +71,7 @@ export function Canvas({
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [draggedKey, setDraggedKey] = useState<string | null>(null);
+  const dragStartOrderRef = useRef<{ id: string; sortOrder: number }[] | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [copyFlash, setCopyFlash] = useState(false);
@@ -306,6 +312,57 @@ export function Canvas({
     );
   }
 
+  // Undo covers the discrete, high-stakes actions (tagging, decisions,
+  // add/delete zone, reorder) - not continuous text edits (title/description/
+  // example content), which are debounced free-text and don't have a clean
+  // single "previous value" to snap back to. A ref (not state) backs the
+  // stack itself so pushes don't re-render; undoAvailable is the thin bit of
+  // state the UI needs to show/enable the button.
+  const undoStackRef = useRef<{ label: string; run: () => Promise<void> }[]>([]);
+  const isUndoingRef = useRef(false);
+  const [undoAvailable, setUndoAvailable] = useState(false);
+
+  function pushUndo(label: string, run: () => Promise<void>) {
+    if (isUndoingRef.current) return;
+    undoStackRef.current.push({ label, run });
+    if (undoStackRef.current.length > 50) undoStackRef.current.shift();
+    setUndoAvailable(true);
+  }
+
+  async function undo() {
+    if (isUndoingRef.current) return;
+    const entry = undoStackRef.current.pop();
+    setUndoAvailable(undoStackRef.current.length > 0);
+    if (!entry) return;
+    isUndoingRef.current = true;
+    try {
+      await entry.run();
+      flashSaved();
+    } catch (err) {
+      reportError(`Undo "${entry.label}"`, err instanceof Error ? err : { message: String(err) });
+    } finally {
+      isUndoingRef.current = false;
+    }
+  }
+
+  const undoRef = useRef(undo);
+  useEffect(() => {
+    undoRef.current = undo;
+  });
+
+  useEffect(() => {
+    if (readOnly) return;
+    function onKeyDown(e: KeyboardEvent) {
+      const isUndoCombo = (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z";
+      if (isUndoCombo) {
+        e.preventDefault();
+        undoRef.current();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [readOnly]);
+
   const coreZone = zones.find((z) => z.isCore) ?? null;
 
   function isInActiveVariation(z: CanvasZone) {
@@ -334,9 +391,46 @@ export function Canvas({
     .filter((d) => d.parentZoneKey === null)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
+  // Shared by setZoneTag/resetZoneTag: pushes an undo entry that restores a
+  // zone's tag and its cut-locked children's decision values to whatever
+  // they were immediately before this call.
+  function pushZoneTagUndo(
+    label: string,
+    zone: CanvasZone,
+    prevTag: ZoneTagValue | null,
+    prevChildren: { id: string; value: string | null }[]
+  ) {
+    pushUndo(label, async () => {
+      if (prevTag === null) {
+        await supabase.from("zone_tags").delete().eq("zone_id", zone.id);
+      } else {
+        await supabase
+          .from("zone_tags")
+          .upsert({ zone_id: zone.id, tag: prevTag, updated_by: currentUserId });
+      }
+      for (const child of prevChildren) {
+        await supabase
+          .from("decisions")
+          .update({ value: child.value, updated_by: currentUserId })
+          .eq("id", child.id);
+      }
+      setZones((prev) => prev.map((z) => (z.key === zone.key ? { ...z, tag: prevTag } : z)));
+      setDecisions((prev) =>
+        prev.map((d) => {
+          const match = prevChildren.find((c) => c.id === d.id);
+          return match ? { ...d, value: match.value } : d;
+        })
+      );
+    });
+  }
+
   async function setZoneTag(zoneKey: string, tag: ZoneTagValue) {
     const zone = zones.find((z) => z.key === zoneKey);
     if (!zone) return;
+    const prevTag = zone.tag;
+    const prevChildren = decisions
+      .filter((d) => d.parentZoneKey === zoneKey)
+      .map((d) => ({ id: d.id, value: d.value }));
 
     const { error } = await supabase
       .from("zone_tags")
@@ -369,11 +463,16 @@ export function Canvas({
       );
     }
     flashSaved();
+    pushZoneTagUndo(`Tag "${zone.title}"`, zone, prevTag, prevChildren);
   }
 
   async function resetZoneTag(zoneKey: string) {
     const zone = zones.find((z) => z.key === zoneKey);
     if (!zone) return;
+    const prevTag = zone.tag;
+    const prevChildren = decisions
+      .filter((d) => d.parentZoneKey === zoneKey)
+      .map((d) => ({ id: d.id, value: d.value }));
 
     const { error } = await supabase.from("zone_tags").delete().eq("zone_id", zone.id);
     reportError("Reset zone", error);
@@ -393,11 +492,25 @@ export function Canvas({
       prev.map((d) => (d.parentZoneKey === zoneKey ? { ...d, value: null } : d))
     );
     flashSaved();
+    pushZoneTagUndo(`Reset "${zone.title}"`, zone, prevTag, prevChildren);
+  }
+
+  function pushDecisionValueUndo(label: string, decisionKey: string, prevValue: string | null, decisionId: string) {
+    pushUndo(label, async () => {
+      await supabase
+        .from("decisions")
+        .update({ value: prevValue, updated_by: currentUserId })
+        .eq("id", decisionId);
+      setDecisions((prev) =>
+        prev.map((d) => (d.key === decisionKey ? { ...d, value: prevValue } : d))
+      );
+    });
   }
 
   async function setDecisionValue(decisionKey: string, value: string) {
     const decision = decisions.find((d) => d.key === decisionKey);
     if (!decision) return;
+    const prevValue = decision.value;
 
     const { error } = await supabase
       .from("decisions")
@@ -410,11 +523,13 @@ export function Canvas({
       prev.map((d) => (d.key === decisionKey ? { ...d, value } : d))
     );
     flashSaved();
+    pushDecisionValueUndo(`Set "${decision.label}"`, decisionKey, prevValue, decision.id);
   }
 
   async function resetDecisionValue(decisionKey: string) {
     const decision = decisions.find((d) => d.key === decisionKey);
     if (!decision) return;
+    const prevValue = decision.value;
 
     const { error } = await supabase
       .from("decisions")
@@ -427,6 +542,7 @@ export function Canvas({
       prev.map((d) => (d.key === decisionKey ? { ...d, value: null } : d))
     );
     flashSaved();
+    pushDecisionValueUndo(`Reset "${decision.label}"`, decisionKey, prevValue, decision.id);
   }
 
   function updateZoneTitle(zoneKey: string, title: string) {
@@ -506,12 +622,19 @@ export function Canvas({
     ]);
     setEditMode(true);
     flashSaved();
+    pushUndo("Add zone", async () => {
+      await supabase.from("zones").delete().eq("id", inserted.id);
+      setZones((prev) => prev.filter((z) => z.key !== key));
+      setDecisions((prev) => prev.filter((d) => d.parentZoneKey !== key));
+    });
   }
 
   async function deleteZone(zoneKey: string) {
     const zone = zones.find((z) => z.key === zoneKey);
     if (!zone) return;
-    if (!window.confirm(`Delete "${zone.title}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete "${zone.title}"? You can undo with Cmd/Ctrl+Z right after.`)) return;
+    const zoneSnapshot = zone;
+    const childDecisions = decisions.filter((d) => d.parentZoneKey === zoneKey);
 
     const { error } = await supabase.from("zones").delete().eq("id", zone.id);
     reportError("Delete zone", error);
@@ -520,12 +643,38 @@ export function Canvas({
     setZones((prev) => prev.filter((z) => z.key !== zoneKey));
     setDecisions((prev) => prev.filter((d) => d.parentZoneKey !== zoneKey));
     flashSaved();
+    pushUndo(`Delete "${zone.title}"`, async () => {
+      const { error: insertError } = await supabase.from("zones").insert({
+        id: zoneSnapshot.id,
+        session_id: session.id,
+        key: zoneSnapshot.key,
+        title: zoneSnapshot.title,
+        description: zoneSnapshot.description,
+        zone_type: zoneSnapshot.zoneType,
+        sort_order: zoneSnapshot.sortOrder,
+        template_sort_order: zoneSnapshot.templateSortOrder,
+        is_core: zoneSnapshot.isCore,
+        allowed_tags: zoneSnapshot.allowedTags,
+        example_content: zoneSnapshot.exampleContent,
+      });
+      if (insertError) {
+        reportError("Undo delete zone", insertError);
+        return;
+      }
+      if (zoneSnapshot.tag) {
+        await supabase
+          .from("zone_tags")
+          .upsert({ zone_id: zoneSnapshot.id, tag: zoneSnapshot.tag, updated_by: currentUserId });
+      }
+      setZones((prev) => [...prev, zoneSnapshot]);
+      setDecisions((prev) => [...prev, ...childDecisions]);
+    });
   }
 
   async function resetSession() {
     if (
       !window.confirm(
-        "Clear all tagging decisions and any custom zones, and start this session fresh? This cannot be undone."
+        "Clear all tagging decisions and any custom zones, and start this page fresh? This cannot be undone."
       )
     )
       return;
@@ -548,7 +697,7 @@ export function Canvas({
     ]);
     const failed = results.find((r) => r.error);
     if (failed?.error) {
-      reportError("Reset session", failed.error);
+      reportError("Reset page", failed.error);
       return;
     }
 
@@ -673,6 +822,8 @@ export function Canvas({
 
   async function handleZoneDragEnd() {
     setDraggedKey(null);
+    const prevOrder = dragStartOrderRef.current;
+    dragStartOrderRef.current = null;
     const nonCore = [...zones.filter((z) => !z.isCore)].sort(
       (a, b) => a.sortOrder - b.sortOrder
     );
@@ -680,8 +831,25 @@ export function Canvas({
       nonCore.map((z, i) => supabase.from("zones").update({ sort_order: i }).eq("id", z.id))
     );
     const failed = results.find((r) => r.error);
-    if (failed?.error) reportError("Reorder zones", failed.error);
-    else flashSaved();
+    if (failed?.error) {
+      reportError("Reorder zones", failed.error);
+      return;
+    }
+    flashSaved();
+    if (!prevOrder) return;
+    pushUndo("Reorder zones", async () => {
+      await Promise.all(
+        prevOrder.map((z) => supabase.from("zones").update({ sort_order: z.sortOrder }).eq("id", z.id))
+      );
+      setZones((prev) => {
+        const core = prev.filter((z) => z.isCore);
+        const restored = prevOrder.map((o) => {
+          const existing = prev.find((z) => z.id === o.id)!;
+          return { ...existing, sortOrder: o.sortOrder };
+        });
+        return [...core, ...restored];
+      });
+    });
   }
 
   return (
@@ -693,17 +861,32 @@ export function Canvas({
             "0 4px 35px 0 rgba(0, 0, 0, 0.10), 0 7px 22px -4px rgba(0, 0, 0, 0.03)",
         }}
       >
-        <h1 className="flex items-baseline gap-1.5 tracking-tight text-ink">
+        <h1 className="flex items-center gap-1.5 tracking-tight text-ink">
           {titleParts?.clientName ? (
             <>
-              <span className="text-xl font-bold">{titleParts.clientName}</span>
-              <span className="text-base font-normal text-[#6b6a82]">|</span>
-              <span className="text-base font-normal">{titleParts.title}</span>
-              {titleParts.sessionNumber ? (
-                <span className="text-base font-light italic">
-                  (Session {titleParts.sessionNumber})
-                </span>
+              <span className="text-base font-bold">{titleParts.clientName}</span>
+              {titleParts.projectName ? (
+                <>
+                  <span className="px-1 text-sm font-normal text-line-soft">/</span>
+                  <span className="inline-flex items-center gap-1 text-sm font-normal">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 flex-shrink-0 text-[#ec536f]">
+                      <path d="M3 6.5a1.5 1.5 0 0 1 1.5-1.5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5v-11Z" />
+                    </svg>
+                    {titleParts.projectName}
+                  </span>
+                </>
               ) : null}
+              <span className="px-1 text-sm font-normal text-line-soft">/</span>
+              <span className="inline-flex items-center gap-1 text-sm font-normal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ height: "14px", width: "14px" }} className="flex-shrink-0 text-[#6b6a82]">
+                  <path d="M6 3.5a1 1 0 0 1 1-1h6.5L18 6.75V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3.5Z" />
+                  <path d="M13.5 2.5V7H18" />
+                </svg>
+                {titleParts.pageNumber ? (
+                  <span className="text-[#6b6a82]">{titleParts.pageNumber}</span>
+                ) : null}
+                {titleParts.title}
+              </span>
             </>
           ) : (
             <span className="text-base font-semibold">
@@ -715,9 +898,21 @@ export function Canvas({
           {!readOnly ? (
             <>
               <span className="text-[10px] text-[#6b6a82]">
-                {savedAt ? `Saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not yet saved this session"}
+                {savedAt ? `Saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not yet saved this page"}
               </span>
               <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={undo}
+                disabled={!undoAvailable}
+                title="Undo (⌘Z)"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] border-line text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-line"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                  <path d="M9 14 4 9l5-5" />
+                  <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+                </svg>
+              </button>
               <button
                 type="button"
                 onClick={() => setEditMode((v) => !v)}
@@ -891,7 +1086,7 @@ export function Canvas({
                         <polyline points="1 4 1 10 7 10" />
                         <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
                       </svg>
-                      Reset session
+                      Reset page
                     </button>
                   </div>
                 ) : null}
@@ -902,7 +1097,7 @@ export function Canvas({
                     <p className="mb-2 text-[10px] text-[#9694b0]">
                       Saves the zone/decision structure only (not current tag
                       values) as a reusable template any NeuroDesign staff member
-                      can start a new session from.
+                      can start a new page from.
                     </p>
                     <form action={saveAsTemplate} className="flex flex-col gap-2">
                       <input type="hidden" name="source_session_id" value={session.id} />
@@ -987,12 +1182,11 @@ export function Canvas({
           }}
         >
         {coreZone ? (
-          <ZoneCard
+          <CoreZoneCard
             zone={coreZone}
-            displayNumber={null}
+            coreDecisions={coreDecisions}
             editMode={!readOnly && editMode}
             onTitleChange={readOnly ? undefined : (title) => updateZoneTitle(coreZone.key, title)}
-            onDescriptionChange={readOnly ? undefined : (description) => updateZoneDescription(coreZone.key, description)}
             onExampleContentChange={readOnly ? undefined : (blocks) => updateZoneExampleContent(coreZone.key, blocks)}
             commentCount={commentCounts.get(coreZone.id) ?? 0}
             onOpenComments={readOnly ? undefined : () => openCommentsForZone(coreZone.key)}
@@ -1005,7 +1199,13 @@ export function Canvas({
             displayNumber={zoneNumberMap.get(zone.key) ?? null}
             draggable={!editMode && !readOnly}
             isDragging={draggedKey === zone.key}
-            onDragStart={() => setDraggedKey(zone.key)}
+            onDragStart={() => {
+              setDraggedKey(zone.key);
+              dragStartOrderRef.current = zones
+                .filter((z) => !z.isCore)
+                .sort((a, b) => a.sortOrder - b.sortOrder)
+                .map((z) => ({ id: z.id, sortOrder: z.sortOrder }));
+            }}
             onDragOver={(e) => {
               e.preventDefault();
               handleZoneDragOver(zone.key);

@@ -1,6 +1,6 @@
 import type { ExampleContentBlock } from "@/lib/supabase/types";
 
-const PLACEHOLDER_FILL =
+export const PLACEHOLDER_FILL =
   "bg-[repeating-linear-gradient(45deg,#eee,#eee_6px,#f5f5f5_6px,#f5f5f5_12px)] border border-line-soft rounded-md";
 
 function EditableText({

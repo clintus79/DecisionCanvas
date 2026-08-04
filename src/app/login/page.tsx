@@ -74,7 +74,7 @@ function LoginForm() {
             <button
               type="submit"
               disabled={status === "sending"}
-              className="rounded-md bg-[#ec536f] px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-60"
+              className="rounded-[200px] bg-[#ec536f] px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-60"
             >
               {status === "sending" ? "Sending link..." : "Send sign-in link"}
             </button>

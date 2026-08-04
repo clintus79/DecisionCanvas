@@ -60,9 +60,9 @@ export function VariationsEditor({
         </button>
       </div>
       <p className="text-xs text-[#9694b0]">
-        These prefill new sessions created under this project — each session
+        These prefill new pages created under this project — each page
         keeps its own editable copy afterwards (a zone can still be scoped to
-        one or more of these once a session&apos;s canvas is built out).
+        one or more of these once a page&apos;s canvas is built out).
       </p>
     </form>
   );
