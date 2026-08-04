@@ -1,0 +1,22 @@
+-- HISTORY MARKER — intentionally no-op. Makes NO schema or data changes.
+--
+-- This version/name pair matches an entry in production's real migration
+-- ledger (supabase_migrations.schema_migrations) exactly, confirmed
+-- read-only via `list_migrations` against the linked project
+-- (vrgamjccfbgnciwfkafc) during Stage A.
+--
+-- Like the marker immediately before this one, THIS migration's original
+-- SQL body was never captured as a file in this repository — applied
+-- directly to production, not authored as a checked-in migration. Its name
+-- ("insert_missing") suggests a follow-up correction to the same
+-- client-backfill hotfix, likely inserting client rows for owners whose
+-- backfill was skipped by the first fix. This is inferred from the name
+-- only — the exact original statements are not known and are not
+-- reconstructed here.
+--
+-- The corrected, per-owner client model these two hotfixes are believed to
+-- represent is reproduced directly by the baseline migration that follows
+-- the four history markers in this directory. This marker itself changes
+-- nothing.
+--
+-- See docs/migration-runbook.md for the complete reconciliation write-up.
