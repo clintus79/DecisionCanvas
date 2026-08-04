@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lint-typecheck-unit:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+
+  browser-tests:
+    name: Playwright (e2e, a11y, visual)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Real e2e/a11y/visual specs need an authenticated, seeded workspace,
+      # which needs the disposable local Supabase test stack (see
+      # scripts/testing/supabase-test-stack.mjs). Bringing that stack up in
+      # CI (Docker-in-Docker: `npm run db:test-stack:start`, run `next build`
+      # + `next start` against it, run the suites, then
+      # `npm run db:test-stack:stop`) is scaffolded but not yet wired into
+      # this job — it's blocked on reconciling
+      # supabase/migrations/0001_init.sql and 0004 (see the Stage A audit
+      # report), which currently prevents a clean migration replay. Until
+      # then, only the placeholder specs run, which are all skipped.
+      - run: npm run test:e2e
+      - run: npm run test:a11y
+      - run: npm run test:visual
+
+  migration-rls:
+    name: Supabase migration + RLS tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Disposable local Supabase stack only — never staging or production,
+      # and no production credentials are used or requested here. Currently
+      # blocked on reconciling supabase/migrations/0001_init.sql and 0004
+      # (see the Stage A audit report), so this job only runs the skipped
+      # placeholder until that's resolved.
+      - run: npm run test:rls

@@ -12,6 +12,13 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Test/tooling code isn't Next.js app code and doesn't need the
+    // React/core-web-vitals ruleset (e.g. Playwright's `use` fixture
+    // parameter otherwise false-positives against react-hooks/rules-of-hooks).
+    "tests/**",
+    "scripts/**",
+    "playwright.config.ts",
+    "vitest.config.mts",
   ]),
 ]);
 
