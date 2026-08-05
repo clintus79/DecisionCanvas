@@ -767,3 +767,323 @@ describe("TRUNCATE privilege hardening (Stage B Security Checkpoint 01A)", () =>
     expect(grants).toHaveLength(0);
   });
 });
+
+// Stage B, Slice 2: archive_*_governed()/restore_*_governed() replace the
+// direct .update() calls tree-actions.ts used to make - see
+// 20260805020000_governed_archive_restore.sql. fx.clientId owns exactly one
+// project (fx.projectId), which owns exactly two pages (fx.homepageId and
+// fx.subPageId, the latter nested under the former via parent_session_id) -
+// the exact cascade counts asserted below depend on that fixture shape.
+// Every mutation here runs inside harness.as()'s own rolled-back
+// transaction, so reusing shared fixture rows across tests is safe (see the
+// existing owner-access tests earlier in this file for the same pattern).
+describe("governed archive/restore (Stage B Slice 2)", () => {
+  describe("archive_client_governed / restore_client_governed", () => {
+    it("the owner can archive their own client, cascading to its project and pages, with exactly one audit event", async () => {
+      const outcome = await harness.as({ role: "authenticated", userId: fx.ownerId }, async (q) => {
+        const before = await q(
+          "select count(*)::int as n from public.audit_events where entity_id = $1",
+          [fx.clientId]
+        );
+        const archived = await q("select * from public.archive_client_governed($1)", [fx.clientId]);
+        const project = await q("select archived_at from public.projects where id = $1", [
+          fx.projectId,
+        ]);
+        const page = await q("select archived_at from public.sessions where id = $1", [
+          fx.homepageId,
+        ]);
+        const after = await q(
+          "select count(*)::int as n from public.audit_events where entity_id = $1",
+          [fx.clientId]
+        );
+        const event = await q(
+          `select action, entity_type, before_data, after_data from public.audit_events
+           where entity_id = $1 order by created_at desc limit 1`,
+          [fx.clientId]
+        );
+        return {
+          archived: archived.rows[0],
+          project: project.rows[0],
+          page: page.rows[0],
+          newAuditRows: after.rows[0].n - before.rows[0].n,
+          event: event.rows[0],
+        };
+      });
+
+      expect(outcome.archived.archived_at).not.toBeNull();
+      expect(outcome.project.archived_at).not.toBeNull();
+      expect(outcome.page.archived_at).not.toBeNull();
+      expect(outcome.newAuditRows).toBe(1);
+      expect(outcome.event.action).toBe("client.archived");
+      expect(outcome.event.entity_type).toBe("client");
+      expect(outcome.event.before_data).toEqual({ archived_at: null });
+      expect(outcome.event.after_data.cascaded_project_count).toBe(1);
+      expect(outcome.event.after_data.cascaded_page_count).toBe(2);
+    });
+
+    it("restoring the client does not cascade-restore its already-archived project or pages", async () => {
+      const outcome = await harness.as({ role: "authenticated", userId: fx.ownerId }, async (q) => {
+        await q("select * from public.archive_client_governed($1)", [fx.clientId]);
+        const restored = await q("select * from public.restore_client_governed($1)", [fx.clientId]);
+        const project = await q("select archived_at from public.projects where id = $1", [
+          fx.projectId,
+        ]);
+        const page = await q("select archived_at from public.sessions where id = $1", [
+          fx.homepageId,
+        ]);
+        return { restored: restored.rows[0], project: project.rows[0], page: page.rows[0] };
+      });
+      expect(outcome.restored.archived_at).toBeNull();
+      expect(outcome.project.archived_at).not.toBeNull();
+      expect(outcome.page.archived_at).not.toBeNull();
+    });
+
+    it("a different staff member cannot archive or restore another owner's client, and neither state nor audit history changes", async () => {
+      await expect(
+        harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+          q("select * from public.archive_client_governed($1)", [fx.clientId])
+        )
+      ).rejects.toThrow(/client not found or not accessible/);
+
+      await expect(
+        harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+          q("select * from public.restore_client_governed($1)", [fx.clientId])
+        )
+      ).rejects.toThrow(/client not found or not accessible/);
+
+      const check = await harness.as({ role: "authenticated", userId: fx.ownerId }, async (q) => {
+        const client = await q("select archived_at from public.clients where id = $1", [
+          fx.clientId,
+        ]);
+        const audit = await q(
+          "select count(*)::int as n from public.audit_events where entity_id = $1 and action like 'client.%'",
+          [fx.clientId]
+        );
+        return { archivedAt: client.rows[0].archived_at, auditRows: audit.rows[0].n };
+      });
+      expect(check.archivedAt).toBeNull();
+      expect(check.auditRows).toBe(0);
+    });
+
+    it("an unauthenticated caller cannot archive or restore a client", async () => {
+      await expect(
+        harness.as({ role: "unauthenticated" }, (q) =>
+          q("select * from public.archive_client_governed($1)", [fx.clientId])
+        )
+      ).rejects.toThrow(/permission denied/);
+
+      await expect(
+        harness.as({ role: "unauthenticated" }, (q) =>
+          q("select * from public.restore_client_governed($1)", [fx.clientId])
+        )
+      ).rejects.toThrow(/permission denied/);
+    });
+
+    it("repeated archive (and repeated restore) calls are deliberately idempotent-permissive: each call succeeds and writes its own audit event", async () => {
+      const outcome = await harness.as({ role: "authenticated", userId: fx.ownerId }, async (q) => {
+        const firstArchive = await q("select * from public.archive_client_governed($1)", [
+          fx.clientId,
+        ]);
+        const secondArchive = await q("select * from public.archive_client_governed($1)", [
+          fx.clientId,
+        ]);
+        const firstRestore = await q("select * from public.restore_client_governed($1)", [
+          fx.clientId,
+        ]);
+        const secondRestore = await q("select * from public.restore_client_governed($1)", [
+          fx.clientId,
+        ]);
+        const audit = await q(
+          "select action, count(*)::int as n from public.audit_events where entity_id = $1 group by action",
+          [fx.clientId]
+        );
+        return {
+          firstArchive: firstArchive.rows[0].archived_at,
+          secondArchive: secondArchive.rows[0].archived_at,
+          firstRestore: firstRestore.rows[0].archived_at,
+          secondRestore: secondRestore.rows[0].archived_at,
+          audit: audit.rows,
+        };
+      });
+      expect(outcome.firstArchive).not.toBeNull();
+      expect(outcome.secondArchive).not.toBeNull();
+      expect(outcome.firstRestore).toBeNull();
+      expect(outcome.secondRestore).toBeNull();
+      expect(outcome.audit).toEqual(
+        expect.arrayContaining([
+          { action: "client.archived", n: 2 },
+          { action: "client.restored", n: 2 },
+        ])
+      );
+    });
+  });
+
+  describe("archive_project_governed / restore_project_governed", () => {
+    it("the owner can archive their own project, cascading to its pages, with exactly one audit event", async () => {
+      const outcome = await harness.as({ role: "authenticated", userId: fx.ownerId }, async (q) => {
+        const archived = await q("select * from public.archive_project_governed($1)", [
+          fx.projectId,
+        ]);
+        const homepage = await q("select archived_at from public.sessions where id = $1", [
+          fx.homepageId,
+        ]);
+        const subPage = await q("select archived_at from public.sessions where id = $1", [
+          fx.subPageId,
+        ]);
+        const audit = await q(
+          `select count(*)::int as n from public.audit_events
+           where entity_id = $1 and action = 'project.archived'`,
+          [fx.projectId]
+        );
+        const event = await q(
+          `select entity_type, after_data from public.audit_events
+           where entity_id = $1 order by created_at desc limit 1`,
+          [fx.projectId]
+        );
+        return {
+          archived: archived.rows[0],
+          homepage: homepage.rows[0],
+          subPage: subPage.rows[0],
+          auditRows: audit.rows[0].n,
+          event: event.rows[0],
+        };
+      });
+
+      expect(outcome.archived.archived_at).not.toBeNull();
+      expect(outcome.homepage.archived_at).not.toBeNull();
+      expect(outcome.subPage.archived_at).not.toBeNull();
+      expect(outcome.auditRows).toBe(1);
+      expect(outcome.event.entity_type).toBe("project");
+      expect(outcome.event.after_data.cascaded_page_count).toBe(2);
+    });
+
+    it("restoring the project does not cascade-restore its already-archived pages", async () => {
+      const outcome = await harness.as({ role: "authenticated", userId: fx.ownerId }, async (q) => {
+        await q("select * from public.archive_project_governed($1)", [fx.projectId]);
+        const restored = await q("select * from public.restore_project_governed($1)", [
+          fx.projectId,
+        ]);
+        const homepage = await q("select archived_at from public.sessions where id = $1", [
+          fx.homepageId,
+        ]);
+        return { restored: restored.rows[0], homepage: homepage.rows[0] };
+      });
+      expect(outcome.restored.archived_at).toBeNull();
+      expect(outcome.homepage.archived_at).not.toBeNull();
+    });
+
+    it("a different staff member cannot archive or restore another owner's project", async () => {
+      await expect(
+        harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+          q("select * from public.archive_project_governed($1)", [fx.projectId])
+        )
+      ).rejects.toThrow(/project not found or not accessible/);
+
+      await expect(
+        harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+          q("select * from public.restore_project_governed($1)", [fx.projectId])
+        )
+      ).rejects.toThrow(/project not found or not accessible/);
+
+      const state = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+        q("select archived_at from public.projects where id = $1", [fx.projectId])
+      );
+      expect(state.rows[0].archived_at).toBeNull();
+    });
+
+    it("an unauthenticated caller cannot archive or restore a project", async () => {
+      await expect(
+        harness.as({ role: "unauthenticated" }, (q) =>
+          q("select * from public.archive_project_governed($1)", [fx.projectId])
+        )
+      ).rejects.toThrow(/permission denied/);
+
+      await expect(
+        harness.as({ role: "unauthenticated" }, (q) =>
+          q("select * from public.restore_project_governed($1)", [fx.projectId])
+        )
+      ).rejects.toThrow(/permission denied/);
+    });
+  });
+
+  describe("archive_page_governed / restore_page_governed", () => {
+    it("the owner can archive their own page, cascading one level to its immediate sub-page, with exactly one audit event", async () => {
+      const outcome = await harness.as({ role: "authenticated", userId: fx.ownerId }, async (q) => {
+        const archived = await q("select * from public.archive_page_governed($1)", [
+          fx.homepageId,
+        ]);
+        const subPage = await q("select archived_at from public.sessions where id = $1", [
+          fx.subPageId,
+        ]);
+        const audit = await q(
+          `select count(*)::int as n from public.audit_events
+           where entity_id = $1 and action = 'page.archived'`,
+          [fx.homepageId]
+        );
+        const event = await q(
+          `select entity_type, after_data from public.audit_events
+           where entity_id = $1 order by created_at desc limit 1`,
+          [fx.homepageId]
+        );
+        return {
+          archived: archived.rows[0],
+          subPage: subPage.rows[0],
+          auditRows: audit.rows[0].n,
+          event: event.rows[0],
+        };
+      });
+
+      expect(outcome.archived.archived_at).not.toBeNull();
+      expect(outcome.subPage.archived_at).not.toBeNull();
+      expect(outcome.auditRows).toBe(1);
+      expect(outcome.event.entity_type).toBe("page");
+      expect(outcome.event.after_data.cascaded_sub_page_count).toBe(1);
+    });
+
+    it("restoring the page does not cascade-restore its already-archived sub-page", async () => {
+      const outcome = await harness.as({ role: "authenticated", userId: fx.ownerId }, async (q) => {
+        await q("select * from public.archive_page_governed($1)", [fx.homepageId]);
+        const restored = await q("select * from public.restore_page_governed($1)", [fx.homepageId]);
+        const subPage = await q("select archived_at from public.sessions where id = $1", [
+          fx.subPageId,
+        ]);
+        return { restored: restored.rows[0], subPage: subPage.rows[0] };
+      });
+      expect(outcome.restored.archived_at).toBeNull();
+      expect(outcome.subPage.archived_at).not.toBeNull();
+    });
+
+    it("a different staff member cannot archive or restore another owner's page", async () => {
+      await expect(
+        harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+          q("select * from public.archive_page_governed($1)", [fx.homepageId])
+        )
+      ).rejects.toThrow(/page not found or not accessible/);
+
+      await expect(
+        harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+          q("select * from public.restore_page_governed($1)", [fx.homepageId])
+        )
+      ).rejects.toThrow(/page not found or not accessible/);
+
+      const state = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+        q("select archived_at from public.sessions where id = $1", [fx.homepageId])
+      );
+      expect(state.rows[0].archived_at).toBeNull();
+    });
+
+    it("an unauthenticated caller cannot archive or restore a page", async () => {
+      await expect(
+        harness.as({ role: "unauthenticated" }, (q) =>
+          q("select * from public.archive_page_governed($1)", [fx.homepageId])
+        )
+      ).rejects.toThrow(/permission denied/);
+
+      await expect(
+        harness.as({ role: "unauthenticated" }, (q) =>
+          q("select * from public.restore_page_governed($1)", [fx.homepageId])
+        )
+      ).rejects.toThrow(/permission denied/);
+    });
+  });
+});

@@ -64,3 +64,64 @@ test("archive a project and restore it from the vault", async ({ page }) => {
   await vaultRow.getByRole("button", { name: "Restore" }).click();
   await expect(page.locator("li", { hasText: projectName })).toHaveCount(0);
 });
+
+// Stage B, Slice 2: proves the governed archive/restore cascade behaviour
+// end to end through the real UI (not just at the RLS/domain level) -
+// archiving a client cascades to its project, but restoring the client does
+// not cascade-restore that project back out of the vault. Uses its own
+// project name (not the shared `projectName` from the previous test, whose
+// project - now restored, non-archived - would otherwise also get swept
+// into this test's cascade-archive) and scopes every vault assertion to a
+// specific `<section>` (Clients vs Projects), since a project's vault row
+// meta text includes its owning client's name (see vault/page.tsx) and an
+// unscoped `li` locator would match both sections' rows.
+test("archiving a client cascades to its project, but restoring the client does not cascade-restore it", async ({
+  page,
+}) => {
+  const cascadeProjectName = `Cascade Test Project ${Date.now()}`;
+
+  await page.goto(`/projects/new?clientId=${clientId}`);
+  await page.getByPlaceholder("Project name").fill(cascadeProjectName);
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.waitForURL(/\/projects\/.+\/setup/);
+
+  await page.goto("/dashboard");
+  const aside = page.locator("aside");
+  await expect(aside.getByText(clientName, { exact: true })).toBeVisible();
+
+  const clientRow = aside.locator("div.group", { hasText: clientName });
+  await clientRow.locator("button").last().click();
+  await clientRow.getByText("Archive", { exact: true }).click();
+
+  // The client itself, and its project underneath it, both leave the nav
+  // tree in one action.
+  await expect(aside.getByText(clientName, { exact: true })).toHaveCount(0);
+
+  await page.goto("/vault");
+  const clientsSection = page.locator("section", { hasText: "Clients" });
+  const projectsSection = page.locator("section", { hasText: "Projects" });
+  await expect(clientsSection.locator("li", { hasText: clientName })).toBeVisible();
+  await expect(projectsSection.locator("li", { hasText: cascadeProjectName })).toBeVisible();
+
+  await clientsSection
+    .locator("li", { hasText: clientName })
+    .getByRole("button", { name: "Restore" })
+    .click();
+  await expect(clientsSection.locator("li", { hasText: clientName })).toHaveCount(0);
+
+  // The client is back, but its project is still sitting in the vault -
+  // restoring the client did not cascade-restore it.
+  await expect(projectsSection.locator("li", { hasText: cascadeProjectName })).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(aside.getByText(clientName, { exact: true })).toBeVisible();
+  await aside.getByText(clientName, { exact: true }).click();
+  await expect(aside.getByText(cascadeProjectName, { exact: true })).toHaveCount(0);
+
+  // Clean up: restore the project too so this spec leaves nothing archived.
+  await page.goto("/vault");
+  await page
+    .locator("section", { hasText: "Projects" })
+    .locator("li", { hasText: cascadeProjectName })
+    .getByRole("button", { name: "Restore" })
+    .click();
+});

@@ -520,6 +520,30 @@ export type Database = {
         Args: { p_client_id: string; p_name: string };
         Returns: Database["public"]["Tables"]["clients"]["Row"];
       };
+      archive_client_governed: {
+        Args: { p_client_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["clients"]["Row"];
+      };
+      restore_client_governed: {
+        Args: { p_client_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["clients"]["Row"];
+      };
+      archive_project_governed: {
+        Args: { p_project_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["projects"]["Row"];
+      };
+      restore_project_governed: {
+        Args: { p_project_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["projects"]["Row"];
+      };
+      archive_page_governed: {
+        Args: { p_page_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["sessions"]["Row"];
+      };
+      restore_page_governed: {
+        Args: { p_page_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["sessions"]["Row"];
+      };
     };
   };
 };
