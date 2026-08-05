@@ -42,7 +42,7 @@ export default async function ProjectSetupPage({
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-8">
       <div className="flex items-start justify-between">
-        <p className="text-xs text-[#6b6a82]">
+        <p className="text-xs text-muted-text">
           {project.clients?.name} — {project.title}
         </p>
         <CloseButton />
@@ -102,10 +102,10 @@ export default async function ProjectSetupPage({
       </div>
 
       <section className="rounded-xl border-[1.5px] border-ink bg-panel p-5">
-        <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[#6b6a82]">
+        <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-text">
           Named variations
         </h2>
-        <p className="mb-3 text-xs text-[#6b6a82]">
+        <p className="mb-3 text-xs text-muted-text">
           Used for new blank pages only — a page created from a template or duplicated from
           another page uses that source&apos;s own variations instead.
         </p>

@@ -27,7 +27,7 @@ function DecisionPill({ decision }: { decision?: CanvasDecision }) {
       className={`flex-shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
         colorToken
           ? `${TAG_BORDER_CLASS[colorToken]} ${TAG_TEXT_CLASS[colorToken]}`
-          : "border-line text-[#9694b0]"
+          : "border-line text-muted-text"
       }`}
     >
       {opt ? opt.label : "Undecided"}
@@ -79,7 +79,8 @@ export function CoreZoneCard({
             type="button"
             onClick={onOpenComments}
             title="Comments"
-            className="relative flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-[#9694b0] hover:border-dupe hover:text-dupe"
+            aria-label="Comments"
+            className="relative flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-muted-text hover:border-dupe hover:text-dupe"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
               <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
@@ -91,12 +92,12 @@ export function CoreZoneCard({
             ) : null}
           </button>
         ) : null}
-        <div className="rounded-full border border-line px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#6b6a82]">
+        <div className="rounded-full border border-line px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-muted-text">
           Fixed - Zone 1
         </div>
       </div>
 
-      <div className="mb-2 text-xs uppercase tracking-wide text-[#6b6a82]">Zone 1</div>
+      <div className="mb-2 text-xs uppercase tracking-wide text-muted-text">Zone 1</div>
       {editMode && onTitleChange ? (
         <input
           type="text"
@@ -151,7 +152,7 @@ export function CoreZoneCard({
 
           <div className="mt-3.5 border-t border-line-soft pt-2.5">
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6b6a82]">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-text">
                 Shipping &amp; returns placement
               </span>
               <DecisionPill decision={shipplace} />

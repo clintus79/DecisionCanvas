@@ -68,7 +68,7 @@ export function CommentsPanel({
             </div>
 
             {zoneComments.length === 0 ? (
-              <p className="mb-2 text-xs text-[#9694b0]">No comments yet.</p>
+              <p className="mb-2 text-xs text-muted-text">No comments yet.</p>
             ) : (
               <ul className="mb-2 flex flex-col gap-2">
                 {zoneComments.map((c) => (
@@ -78,7 +78,7 @@ export function CommentsPanel({
                   >
                     <div className="mb-1 flex items-center justify-between">
                       <span className="font-semibold text-ink">{c.authorName}</span>
-                      <span className="text-[10px] text-[#9694b0]">
+                      <span className="text-[10px] text-muted-text">
                         {new Date(c.createdAt).toLocaleString([], {
                           month: "short",
                           day: "numeric",

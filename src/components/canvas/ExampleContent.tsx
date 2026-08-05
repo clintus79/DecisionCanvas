@@ -63,9 +63,9 @@ function ExampleBlock({
     case "text": {
       const sizeClass = {
         lg: "text-lg font-semibold",
-        md: "text-sm text-[#6b6a82]",
+        md: "text-sm text-muted-text",
         price: "text-base font-semibold",
-        sm: "text-xs text-[#6b6a82]",
+        sm: "text-xs text-muted-text",
       }[block.variant];
       if (editMode) {
         return (
@@ -96,7 +96,7 @@ function ExampleBlock({
         );
       }
       return (
-        <span className="mr-2 inline-block rounded border border-line px-2 py-1 text-[10px] text-[#6b6a82]">
+        <span className="mr-2 inline-block rounded border border-line px-2 py-1 text-[10px] text-muted-text">
           {block.content}
         </span>
       );
@@ -153,7 +153,7 @@ function ExampleBlock({
       }
       return (
         <div className="flex justify-between border-t border-line-soft py-1 text-xs">
-          <span className="text-[#6b6a82]">{block.label}</span>
+          <span className="text-muted-text">{block.label}</span>
           <span className="text-ink">{block.value}</span>
         </div>
       );

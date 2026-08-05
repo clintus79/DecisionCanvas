@@ -31,6 +31,6 @@ export const TAG_BG_CLASS: Record<ZoneTagValue, string> = {
 };
 
 export function tagPillClasses(tag: ZoneTagValue | null) {
-  if (!tag) return "border-line text-[#6b6a82] bg-white";
+  if (!tag) return "border-line text-muted-text bg-white";
   return `${TAG_BORDER_CLASS[tag]} ${TAG_TEXT_CLASS[tag]} ${TAG_BG_CLASS[tag]}`;
 }

@@ -21,7 +21,7 @@ export function VariationTabs({
           className={`rounded-full border px-3.5 py-1 text-[11px] font-semibold ${
             v.id === activeId
               ? "border-ink bg-ink text-white"
-              : "border-line text-[#6b6a82] hover:border-ink hover:text-ink"
+              : "border-line text-muted-text hover:border-ink hover:text-ink"
           }`}
         >
           {v.name}

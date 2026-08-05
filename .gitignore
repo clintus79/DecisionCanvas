@@ -12,6 +12,13 @@
 
 # testing
 /coverage
+/test-results
+/playwright-report
+/blob-report
+/playwright/.cache
+.supabase-test
+/tests/support/.auth
+/tests/support/.e2e-context.json
 
 # next.js
 /.next/

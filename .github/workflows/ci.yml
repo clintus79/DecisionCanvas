@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lint-typecheck-unit:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+
+  browser-tests:
+    name: Playwright (e2e, a11y, visual)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Real e2e/a11y/visual specs against an authenticated, seeded
+      # workspace. Playwright's globalSetup (tests/support/
+      # playwright-global-setup.ts) brings up a disposable local Supabase
+      # stack (scripts/testing/supabase-test-stack.mjs), applies every
+      # migration, seeds deterministic fixtures, builds and starts the app
+      # against that stack, and signs in once via the real magic-link flow
+      # before any spec runs — then tears the stack down afterward. Never
+      # touches staging or production, and never uses production
+      # credentials.
+      - run: npm run test:e2e
+      - run: npm run test:a11y
+      - run: npm run test:visual
+
+  migration-rls:
+    name: Supabase migration + RLS tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Row-Level Security policy suite (tests/rls/policies.test.ts) against
+      # a disposable local Supabase stack, connecting directly as each
+      # simulated role/JWT claim set to exercise the real committed RLS SQL.
+      # Disposable local stack only — never staging or production, and no
+      # production credentials are used or requested here.
+      - run: npm run test:rls

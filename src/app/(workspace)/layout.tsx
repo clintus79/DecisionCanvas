@@ -34,7 +34,7 @@ export default async function WorkspaceLayout({
           <Link href="/dashboard" className="text-sm font-semibold text-ink">
             NeuroDesign™
           </Link>
-          <p className="text-[10px] text-[#9694b0]">Decision Canvas</p>
+          <p className="text-[10px] text-muted-text">Decision Canvas</p>
         </div>
         <div className="flex-1 overflow-y-auto">
           <NavTree clients={clients} scoped={Boolean(scoped)} />
@@ -43,7 +43,7 @@ export default async function WorkspaceLayout({
           <Link href="/templates" className="text-xs text-dupe hover:underline">
             Templates
           </Link>
-          <p className="mt-1 truncate text-[10px] text-[#9694b0]">{user.email}</p>
+          <p className="mt-1 truncate text-[10px] text-muted-text">{user.email}</p>
         </div>
       </aside>
       <div className="min-w-0 flex-1">{children}</div>

@@ -98,6 +98,12 @@ export function Canvas({
   const debounceTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const cursorChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const lastCursorSendRef = useRef(0);
+  // Exposed via data-realtime-status on <main> below so e2e tests can wait
+  // for the actual subscription ack instead of guessing at a timeout - see
+  // tests/e2e/realtime.spec.ts. Not used by any product behavior.
+  const [realtimeStatus, setRealtimeStatus] = useState<
+    "idle" | "subscribed" | "error"
+  >("idle");
 
   // Read-only viewers stay in sync with Clint's edits via Postgres Changes -
   // simplest-correct approach at this scale: refetch everything on any
@@ -127,10 +133,14 @@ export function Canvas({
         refetch
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "zone_tags" }, refetch)
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") setRealtimeStatus("subscribed");
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") setRealtimeStatus("error");
+      });
 
     return () => {
       supabase.removeChannel(channel);
+      setRealtimeStatus("idle");
     };
   }, [readOnly, session.id, supabase]);
 
@@ -878,12 +888,12 @@ export function Canvas({
               ) : null}
               <span className="px-1 text-sm font-normal text-line-soft">/</span>
               <span className="inline-flex items-center gap-1 text-sm font-normal">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ height: "14px", width: "14px" }} className="flex-shrink-0 text-[#6b6a82]">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ height: "14px", width: "14px" }} className="flex-shrink-0 text-muted-text">
                   <path d="M6 3.5a1 1 0 0 1 1-1h6.5L18 6.75V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3.5Z" />
                   <path d="M13.5 2.5V7H18" />
                 </svg>
                 {titleParts.pageNumber ? (
-                  <span className="text-[#6b6a82]">{titleParts.pageNumber}</span>
+                  <span className="text-muted-text">{titleParts.pageNumber}</span>
                 ) : null}
                 {titleParts.title}
               </span>
@@ -897,7 +907,7 @@ export function Canvas({
         <div className="flex items-center gap-3 print:hidden">
           {!readOnly ? (
             <>
-              <span className="text-[10px] text-[#6b6a82]">
+              <span className="text-[10px] text-muted-text">
                 {savedAt ? `Saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Not yet saved this page"}
               </span>
               <div className="flex items-center gap-1.5">
@@ -906,6 +916,7 @@ export function Canvas({
                 onClick={undo}
                 disabled={!undoAvailable}
                 title="Undo (⌘Z)"
+                aria-label="Undo"
                 className="flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] border-line text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-line"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
@@ -917,6 +928,7 @@ export function Canvas({
                 type="button"
                 onClick={() => setEditMode((v) => !v)}
                 title="Edit mode"
+                aria-label="Edit mode"
                 className={`flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] ${
                   editMode ? "border-dupe bg-dupe text-white" : "border-dupe text-dupe hover:bg-dupe-bg"
                 }`}
@@ -931,6 +943,7 @@ export function Canvas({
                   setDrawerTab((t) => (t === "decisions" ? null : "decisions"))
                 }
                 title="Decisions panel"
+                aria-label="Decisions panel"
                 className={`flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] ${
                   drawerTab === "decisions"
                     ? "border-ink bg-ink text-white"
@@ -948,6 +961,7 @@ export function Canvas({
                   setDrawerTab((t) => (t === "comments" ? null : "comments"))
                 }
                 title="Comments"
+                aria-label="Comments"
                 className={`flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] ${
                   drawerTab === "comments"
                     ? "border-dupe bg-dupe text-white"
@@ -963,6 +977,7 @@ export function Canvas({
                   type="button"
                   onClick={() => setShareMenuOpen((v) => !v)}
                   title="Share"
+                  aria-label="Share"
                   className={`flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] ${
                     sharing.enabled ? "border-above bg-above-bg text-above" : "border-line text-ink hover:border-ink"
                   }`}
@@ -983,7 +998,7 @@ export function Canvas({
                     </label>
                     {sharing.enabled ? (
                       <div className="mt-3 flex flex-col gap-2">
-                        <div className="truncate rounded border border-line px-2 py-1.5 text-[11px] text-[#6b6a82]">
+                        <div className="truncate rounded border border-line px-2 py-1.5 text-[11px] text-muted-text">
                           {typeof window !== "undefined" ? `${window.location.origin}/view/${sharing.token}` : ""}
                         </div>
                         <div className="flex gap-2">
@@ -997,18 +1012,18 @@ export function Canvas({
                           <button
                             type="button"
                             onClick={regenerateShareLink}
-                            className="rounded-md border border-line px-2 py-1.5 text-[11px] text-[#6b6a82] hover:border-cut hover:text-cut"
+                            className="rounded-md border border-line px-2 py-1.5 text-[11px] text-muted-text hover:border-cut hover:text-cut"
                           >
                             Regenerate
                           </button>
                         </div>
-                        <p className="text-[10px] text-[#9694b0]">
+                        <p className="text-[10px] text-muted-text">
                           Anyone with this link can view (read-only), no login
                           needed. Regenerating invalidates the old link.
                         </p>
                       </div>
                     ) : (
-                      <p className="mt-2 text-[10px] text-[#9694b0]">
+                      <p className="mt-2 text-[10px] text-muted-text">
                         Off by default. Turn on to generate a read-only link.
                       </p>
                     )}
@@ -1021,6 +1036,7 @@ export function Canvas({
                   type="button"
                   onClick={() => setMoreMenuOpen((v) => !v)}
                   title="More actions"
+                  aria-label="More actions"
                   className="flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] border-line text-ink hover:border-ink"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
@@ -1094,7 +1110,7 @@ export function Canvas({
                 {templateMenuOpen ? (
                   <div className="absolute right-0 top-11 z-20 w-72 rounded-lg border-[1.5px] border-ink bg-white p-3 text-left shadow-lg">
                     <p className="mb-2 text-xs font-semibold text-ink">Save as template</p>
-                    <p className="mb-2 text-[10px] text-[#9694b0]">
+                    <p className="mb-2 text-[10px] text-muted-text">
                       Saves the zone/decision structure only (not current tag
                       values) as a reusable template any NeuroDesign staff member
                       can start a new page from.
@@ -1130,6 +1146,7 @@ export function Canvas({
         </div>
       </header>
 
+      <main data-realtime-status={readOnly ? realtimeStatus : undefined}>
       {editMode ? (
         <div className="mx-8 mt-8 rounded-md border border-dupe bg-dupe-bg px-3 py-2 text-xs font-semibold text-dupe print:hidden">
           Edit mode on - click any title, description, or example content to
@@ -1226,7 +1243,7 @@ export function Canvas({
           <button
             type="button"
             onClick={addZone}
-            className="flex items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line py-3 text-xs font-semibold text-[#6b6a82] hover:border-dupe hover:bg-dupe-bg hover:text-dupe print:hidden"
+            className="flex items-center justify-center gap-2 rounded-lg border-[1.5px] border-dashed border-line py-3 text-xs font-semibold text-muted-text hover:border-dupe hover:bg-dupe-bg hover:text-dupe print:hidden"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
               <line x1="12" y1="5" x2="12" y2="19" />
@@ -1242,7 +1259,8 @@ export function Canvas({
           type="button"
           onClick={() => setDrawerTab((t) => (t ? null : "decisions"))}
           title={drawerTab ? "Collapse panel" : "Expand panel"}
-          className="flex h-8 w-5 flex-shrink-0 items-center justify-center self-start rounded-md border border-line bg-white text-[#9694b0] hover:border-ink hover:text-ink print:hidden"
+          aria-label={drawerTab ? "Collapse panel" : "Expand panel"}
+          className="flex h-8 w-5 flex-shrink-0 items-center justify-center self-start rounded-md border border-line bg-white text-muted-text hover:border-ink hover:text-ink print:hidden"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={`h-3.5 w-3.5 transition-transform ${drawerTab ? "" : "rotate-180"}`}>
             <polyline points="9 18 15 12 9 6" />
@@ -1264,7 +1282,7 @@ export function Canvas({
               className={`flex-1 rounded-md border px-3 py-1.5 text-xs font-semibold ${
                 drawerTab === "decisions"
                   ? "border-ink bg-ink text-white"
-                  : "border-line text-[#6b6a82] hover:border-ink hover:text-ink"
+                  : "border-line text-muted-text hover:border-ink hover:text-ink"
               }`}
             >
               Decisions
@@ -1275,7 +1293,7 @@ export function Canvas({
               className={`flex-1 rounded-md border px-3 py-1.5 text-xs font-semibold ${
                 drawerTab === "comments"
                   ? "border-dupe bg-dupe text-white"
-                  : "border-line text-[#6b6a82] hover:border-dupe hover:text-dupe"
+                  : "border-line text-muted-text hover:border-dupe hover:text-dupe"
               }`}
             >
               Comments
@@ -1298,7 +1316,7 @@ export function Canvas({
         ) : (
       <div className="flex flex-col gap-1">
         <PanelRow title="Core content" number="z1">
-          <p className="text-xs leading-relaxed text-[#6b6a82]">
+          <p className="text-xs leading-relaxed text-muted-text">
             Fixed as Zone 1 by the layout - always present, not a placement
             decision. Only the sub-decisions below are open.
           </p>
@@ -1312,6 +1330,7 @@ export function Canvas({
               onChange={(v) => setDecisionValue(decision.key, v)}
               onReset={() => resetDecisionValue(decision.key)}
               readOnly={readOnly}
+              ariaLabel={decision.label}
             />
           </PanelRow>
         ))}
@@ -1334,14 +1353,16 @@ export function Canvas({
                       onChange={(v) => setZoneTag(zone.key, v as ZoneTagValue)}
                       onReset={() => resetZoneTag(zone.key)}
                       readOnly={readOnly}
+                      ariaLabel={`${zone.title} placement`}
                     />
                   </div>
                   {zone.zoneType === "custom" && !readOnly ? (
                     <button
                       type="button"
                       title="Delete this zone"
+                      aria-label="Delete this zone"
                       onClick={() => deleteZone(zone.key)}
-                      className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-dashed border-line text-[#9694b0] hover:border-cut hover:bg-cut-bg hover:text-cut print:hidden"
+                      className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-dashed border-line text-muted-text hover:border-cut hover:bg-cut-bg hover:text-cut print:hidden"
                     >
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                         <polyline points="3 6 5 6 21 6" />
@@ -1362,6 +1383,7 @@ export function Canvas({
                     onReset={() => resetDecisionValue(decision.key)}
                     disabled={locked}
                     readOnly={readOnly}
+                    ariaLabel={decision.label}
                   />
                 </PanelRow>
               ))}
@@ -1373,6 +1395,7 @@ export function Canvas({
         </div>
       </div>
       </div>
+      </main>
     </>
   );
 }

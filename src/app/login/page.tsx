@@ -53,7 +53,7 @@ function LoginForm() {
         <h1 className="mb-1 text-base font-semibold tracking-tight text-ink">
           NeuroDesign™ Decision Canvas
         </h1>
-        <p className="mb-6 text-xs text-[#6b6a82]">
+        <p className="mb-6 text-xs text-muted-text">
           Sign in with your @{ALLOWED_DOMAIN} email to continue.
         </p>
 
@@ -74,7 +74,7 @@ function LoginForm() {
             <button
               type="submit"
               disabled={status === "sending"}
-              className="rounded-[200px] bg-[#ec536f] px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-60"
+              className="rounded-[200px] bg-cta px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-60"
             >
               {status === "sending" ? "Sending link..." : "Send sign-in link"}
             </button>

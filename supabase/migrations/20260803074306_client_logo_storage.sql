@@ -1,0 +1,21 @@
+-- HISTORY MARKER — intentionally no-op. Makes NO schema or data changes.
+--
+-- This version/name pair matches an entry in production's real migration
+-- ledger (supabase_migrations.schema_migrations) exactly, confirmed
+-- read-only via `list_migrations` against the linked project
+-- (vrgamjccfbgnciwfkafc) during Stage A. Its purpose is bookkeeping only:
+-- it lets the local migration directory's version history line up with
+-- production's, so a future, explicitly-approved production ledger
+-- reconciliation (e.g. `supabase migration repair`) has a matching local
+-- version to reference instead of guessing.
+--
+-- The real schema effect this production migration corresponds to matches
+-- supabase/migrations-legacy/0008_client_logo_storage.sql (same descriptive
+-- name; production's tracked entry has no stored SQL body to compare
+-- against, only a version + name). That legacy file's effects (the
+-- `clients.logo_url` column and the `client-logos` storage bucket +
+-- policies) are reproduced in full by the baseline migration that follows
+-- the four history markers in this directory. This marker itself changes
+-- nothing.
+--
+-- See docs/migration-runbook.md for the complete reconciliation write-up.

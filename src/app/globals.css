@@ -16,6 +16,26 @@
   --dupe-bg: #eceaf5;
   --cut: #a33d3d;
   --cut-bg: #f6e7e7;
+
+  /* Primary CTA (e.g. login "Send sign-in link"). Darkened from the
+     original #ec536f, which only reached a 3.48:1 contrast ratio against
+     white text — below the WCAG 2 AA 4.5:1 minimum for normal text. #cb475f
+     keeps the same hue/brand feel at 4.56:1. */
+  --cta: #cb475f;
+
+  /* Muted secondary/tertiary TEXT (labels, counts, timestamps, empty-state
+     copy) — distinct from --line, which stays #9694b0 for borders/dividers
+     (an easy 3:1+ non-text contrast requirement #9694b0 already clears).
+     As text, #9694b0 measured only 2.93:1 on white and 2.47:1 on
+     --dupe-bg; the previously-used #6b6a82 was fine on white (5.24:1) but
+     failed on --dupe-bg (4.40:1). Both were already serving the same
+     "muted helper text" role, so rather than keep two near-identical grays
+     with different thresholds, they're unified into one token, #69687b,
+     that clears WCAG 2 AA 4.5:1 on every background currently used behind
+     it: 5.43:1 (white), 4.57:1 (--dupe-bg), 4.89:1 (--paper). Same
+     violet-gray family as --ink/--line/--dupe — no palette/hierarchy
+     change, just enough darkening to pass. */
+  --muted-text: #69687b;
 }
 
 @theme inline {
@@ -33,6 +53,8 @@
   --color-dupe-bg: var(--dupe-bg);
   --color-cut: var(--cut);
   --color-cut-bg: var(--cut-bg);
+  --color-cta: var(--cta);
+  --color-muted-text: var(--muted-text);
 
   --font-sans: var(--font-inter);
 }

@@ -22,7 +22,7 @@ function StaticReadout({
   return (
     <div
       className={`rounded-md border px-2.5 py-1.5 text-xs ${colorClasses} ${
-        current ? "" : "text-[#9694b0]"
+        current ? "" : "text-muted-text"
       } ${className ?? ""}`}
     >
       {current?.label ?? "Not yet decided"}
@@ -37,6 +37,7 @@ export function SelectRow({
   onReset,
   disabled,
   readOnly,
+  ariaLabel,
 }: {
   value: string | null;
   options: SelectRowOption[];
@@ -44,6 +45,10 @@ export function SelectRow({
   onReset: () => void;
   disabled?: boolean;
   readOnly?: boolean;
+  // Programmatic label for the placement/decision <select> — this row's
+  // surrounding zone/decision title (e.g. "Trust signals" or "Reviews &
+  // star rating"), since the control has no visible <label> of its own.
+  ariaLabel: string;
 }) {
   const current = options.find((o) => o.value === value) ?? null;
   const cutOption = options.find((o) => o.isCutEquivalent);
@@ -66,6 +71,7 @@ export function SelectRow({
         <select
           value={value ?? ""}
           disabled={disabled}
+          aria-label={ariaLabel}
           onChange={(e) => onChange(e.target.value)}
           className={`flex-1 rounded-md border bg-white px-2.5 py-1.5 text-xs outline-none disabled:cursor-not-allowed disabled:opacity-30 ${colorClasses} ${isCut ? "opacity-45" : ""}`}
         >
@@ -83,9 +89,10 @@ export function SelectRow({
           <button
             type="button"
             title="Cut"
+            aria-label="Cut"
             disabled={disabled}
             onClick={() => onChange(isCut ? "" : cutOption.value)}
-            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border text-[#9694b0] hover:border-cut hover:text-cut disabled:cursor-not-allowed disabled:opacity-30 ${
+            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border text-muted-text hover:border-cut hover:text-cut disabled:cursor-not-allowed disabled:opacity-30 ${
               isCut ? "border-cut bg-cut-bg text-cut" : "border-line"
             }`}
           >
@@ -96,9 +103,10 @@ export function SelectRow({
         <button
           type="button"
           title="Reset to default"
+          aria-label="Reset to default"
           disabled={disabled}
           onClick={onReset}
-          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-line text-[#9694b0] hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-line text-muted-text hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
         >
           <ResetIcon />
         </button>

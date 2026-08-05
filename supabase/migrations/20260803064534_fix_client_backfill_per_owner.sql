@@ -1,0 +1,25 @@
+-- HISTORY MARKER — intentionally no-op. Makes NO schema or data changes.
+--
+-- This version/name pair matches an entry in production's real migration
+-- ledger (supabase_migrations.schema_migrations) exactly, confirmed
+-- read-only via `list_migrations` against the linked project
+-- (vrgamjccfbgnciwfkafc) during Stage A.
+--
+-- Unlike the marker before this one, THIS migration's original SQL body was
+-- never captured as a file in this repository at all — it appears to have
+-- been applied directly to production (e.g. via the SQL editor) as a
+-- hotfix, not authored as a checked-in migration. Its name strongly
+-- suggests it corrected the client-backfill bug in
+-- supabase/migrations-legacy/0007_clients_archive_reorder_subpages.sql
+-- (that file's `select distinct on (client_name) ...` has no `owner_id`
+-- scoping, so two different owners with same-named clients would collapse
+-- into a single client row). This is inferred from the name and from the
+-- surrounding schema, not from a recovered SQL body — the exact original
+-- statements are not known and are not reconstructed here.
+--
+-- The corrected, per-owner client model this hotfix (and the one after it)
+-- is believed to represent is reproduced directly by the baseline migration
+-- that follows the four history markers in this directory. This marker
+-- itself changes nothing.
+--
+-- See docs/migration-runbook.md for the complete reconciliation write-up.
