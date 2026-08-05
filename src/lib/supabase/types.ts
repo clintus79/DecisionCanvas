@@ -13,6 +13,16 @@ export type Json =
 
 export type ZoneTagValue = "above" | "lower" | "dupe" | "cut";
 
+export type OrganisationRoleValue =
+  | "admin"
+  | "method_owner"
+  | "consultant"
+  | "contributor"
+  | "approver"
+  | "viewer";
+
+export type OrganisationMembershipStatusValue = "active" | "invited" | "suspended";
+
 export type ExampleContentBlock =
   | { type: "text"; variant: "lg" | "md" | "price" | "sm"; content: string }
   | { type: "line"; width: string }
@@ -53,6 +63,7 @@ export type Database = {
         Row: {
           id: string;
           owner_id: string;
+          organisation_id: string;
           name: string;
           logo_url: string | null;
           sort_order: number;
@@ -63,6 +74,11 @@ export type Database = {
         Insert: {
           id?: string;
           owner_id: string;
+          // Optional: a BEFORE INSERT trigger (clients_set_organisation_id)
+          // fills this in from the inserting owner's own organisation
+          // membership whenever it's left unset - see
+          // supabase/migrations/20260805000000_*.sql.
+          organisation_id?: string;
           name: string;
           logo_url?: string | null;
           sort_order?: number;
@@ -77,6 +93,13 @@ export type Database = {
             columns: ["owner_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "clients_organisation_id_fkey";
+            columns: ["organisation_id"];
+            isOneToOne: false;
+            referencedRelation: "organisations";
             referencedColumns: ["id"];
           },
         ];
@@ -384,12 +407,142 @@ export type Database = {
           },
         ];
       };
+      organisations: {
+        Row: {
+          id: string;
+          name: string;
+          slug: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          slug: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["organisations"]["Insert"]>;
+        Relationships: [];
+      };
+      organisation_memberships: {
+        Row: {
+          id: string;
+          organisation_id: string;
+          user_id: string;
+          role: OrganisationRoleValue;
+          status: OrganisationMembershipStatusValue;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organisation_id: string;
+          user_id: string;
+          role: OrganisationRoleValue;
+          status?: OrganisationMembershipStatusValue;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["organisation_memberships"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "organisation_memberships_organisation_id_fkey";
+            columns: ["organisation_id"];
+            isOneToOne: false;
+            referencedRelation: "organisations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "organisation_memberships_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      audit_events: {
+        Row: {
+          id: string;
+          organisation_id: string;
+          actor_id: string | null;
+          action: string;
+          entity_type: string;
+          entity_id: string;
+          correlation_id: string;
+          before_data: Json | null;
+          after_data: Json | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organisation_id: string;
+          actor_id?: string | null;
+          action: string;
+          entity_type: string;
+          entity_id: string;
+          correlation_id?: string;
+          before_data?: Json | null;
+          after_data?: Json | null;
+          created_at?: string;
+        };
+        // audit_events is append-only (no update/delete grant for
+        // authenticated - see the migration); Update is still declared here
+        // only because the generated-types shape expects one, not because
+        // updates are actually possible through normal application roles.
+        Update: Partial<Database["public"]["Tables"]["audit_events"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "audit_events_organisation_id_fkey";
+            columns: ["organisation_id"];
+            isOneToOne: false;
+            referencedRelation: "organisations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "audit_events_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {
       redeem_share_token: {
         Args: { p_token: string };
         Returns: string;
+      };
+      rename_client_governed: {
+        Args: { p_client_id: string; p_name: string };
+        Returns: Database["public"]["Tables"]["clients"]["Row"];
+      };
+      archive_client_governed: {
+        Args: { p_client_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["clients"]["Row"];
+      };
+      restore_client_governed: {
+        Args: { p_client_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["clients"]["Row"];
+      };
+      archive_project_governed: {
+        Args: { p_project_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["projects"]["Row"];
+      };
+      restore_project_governed: {
+        Args: { p_project_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["projects"]["Row"];
+      };
+      archive_page_governed: {
+        Args: { p_page_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["sessions"]["Row"];
+      };
+      restore_page_governed: {
+        Args: { p_page_id: string; p_correlation_id?: string | null };
+        Returns: Database["public"]["Tables"]["sessions"]["Row"];
       };
     };
   };

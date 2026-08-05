@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { CORRELATION_HEADER } from "@/lib/logger";
+import { archiveClientGoverned, renameClientGoverned, restoreClientGoverned } from "@/lib/governance/clients";
+import { archiveProjectGoverned, restoreProjectGoverned } from "@/lib/governance/projects";
+import { archivePageGoverned, restorePageGoverned } from "@/lib/governance/pages";
 
 async function requireUserId() {
   const supabase = await createClient();
@@ -13,6 +18,15 @@ async function requireUserId() {
   return user.id;
 }
 
+// The proxy/middleware layer (src/lib/supabase/middleware.ts) stamps a
+// fresh server-generated x-request-id on every request; reading it back
+// here ties each governed mutation's audit_events row to the same
+// correlation id already used for this request's structured logging.
+async function currentCorrelationId() {
+  const h = await headers();
+  return h.get(CORRELATION_HEADER);
+}
+
 function refresh() {
   revalidatePath("/dashboard", "layout");
 }
@@ -21,13 +35,16 @@ function refresh() {
 // clients
 // ---------------------------------------------------------------------------
 
+// Routed through the governed rename_client_governed() database function
+// (Stage B, Slice 1) instead of a direct .update() - see
+// src/lib/governance/clients.ts. Same visible behaviour, same access
+// control (still owner-scoped RLS), now with an atomic audit_events record.
 export async function renameClient(clientId: string, name: string) {
   await requireUserId();
   const trimmed = name.trim();
   if (!trimmed) return;
   const supabase = await createClient();
-  const { error } = await supabase.from("clients").update({ name: trimmed }).eq("id", clientId);
-  if (error) throw new Error(`renameClient: ${error.message}`);
+  await renameClientGoverned(supabase, clientId, trimmed);
   refresh();
 }
 
@@ -67,45 +84,21 @@ export async function updateClientLogoUrl(clientId: string, logoUrl: string | nu
   revalidatePath(`/clients/${clientId}/edit`);
 }
 
+// Routed through archive_client_governed() (Stage B, Slice 2) instead of
+// three direct .update() calls - see src/lib/governance/clients.ts. Same
+// cascade (client's non-archived projects and their non-archived pages),
+// same access control, now atomic with one audit_events record.
 export async function archiveClient(clientId: string) {
   await requireUserId();
   const supabase = await createClient();
-  const now = new Date().toISOString();
-
-  const { data: projects, error: projectsError } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("client_id", clientId)
-    .is("archived_at", null);
-  if (projectsError) throw new Error(`archiveClient (read projects): ${projectsError.message}`);
-
-  const projectIds = (projects ?? []).map((p) => p.id);
-  if (projectIds.length) {
-    const { error: sessionsError } = await supabase
-      .from("sessions")
-      .update({ archived_at: now })
-      .in("project_id", projectIds)
-      .is("archived_at", null);
-    if (sessionsError) throw new Error(`archiveClient (archive pages): ${sessionsError.message}`);
-
-    const { error: archiveProjectsError } = await supabase
-      .from("projects")
-      .update({ archived_at: now })
-      .in("id", projectIds);
-    if (archiveProjectsError)
-      throw new Error(`archiveClient (archive projects): ${archiveProjectsError.message}`);
-  }
-
-  const { error } = await supabase.from("clients").update({ archived_at: now }).eq("id", clientId);
-  if (error) throw new Error(`archiveClient: ${error.message}`);
+  await archiveClientGoverned(supabase, clientId, await currentCorrelationId());
   refresh();
 }
 
 export async function restoreClient(clientId: string) {
   await requireUserId();
   const supabase = await createClient();
-  const { error } = await supabase.from("clients").update({ archived_at: null }).eq("id", clientId);
-  if (error) throw new Error(`restoreClient: ${error.message}`);
+  await restoreClientGoverned(supabase, clientId, await currentCorrelationId());
   refresh();
   revalidatePath("/vault");
 }
@@ -133,28 +126,20 @@ export async function renameProject(projectId: string, title: string) {
   refresh();
 }
 
+// Routed through archive_project_governed() (Stage B, Slice 2) - see
+// src/lib/governance/projects.ts. Same cascade (project's non-archived
+// pages), same access control, now atomic with one audit_events record.
 export async function archiveProject(projectId: string) {
   await requireUserId();
   const supabase = await createClient();
-  const now = new Date().toISOString();
-
-  const { error: sessionsError } = await supabase
-    .from("sessions")
-    .update({ archived_at: now })
-    .eq("project_id", projectId)
-    .is("archived_at", null);
-  if (sessionsError) throw new Error(`archiveProject (archive pages): ${sessionsError.message}`);
-
-  const { error } = await supabase.from("projects").update({ archived_at: now }).eq("id", projectId);
-  if (error) throw new Error(`archiveProject: ${error.message}`);
+  await archiveProjectGoverned(supabase, projectId, await currentCorrelationId());
   refresh();
 }
 
 export async function restoreProject(projectId: string) {
   await requireUserId();
   const supabase = await createClient();
-  const { error } = await supabase.from("projects").update({ archived_at: null }).eq("id", projectId);
-  if (error) throw new Error(`restoreProject: ${error.message}`);
+  await restoreProjectGoverned(supabase, projectId, await currentCorrelationId());
   refresh();
   revalidatePath("/vault");
 }
@@ -182,28 +167,20 @@ export async function renamePage(pageId: string, title: string) {
   refresh();
 }
 
+// Routed through archive_page_governed() (Stage B, Slice 2) - see
+// src/lib/governance/pages.ts. Same one-level sub-page cascade, same
+// access control, now atomic with one audit_events record.
 export async function archivePage(pageId: string) {
   await requireUserId();
   const supabase = await createClient();
-  const now = new Date().toISOString();
-
-  const { error: subError } = await supabase
-    .from("sessions")
-    .update({ archived_at: now })
-    .eq("parent_session_id", pageId)
-    .is("archived_at", null);
-  if (subError) throw new Error(`archivePage (archive sub-pages): ${subError.message}`);
-
-  const { error } = await supabase.from("sessions").update({ archived_at: now }).eq("id", pageId);
-  if (error) throw new Error(`archivePage: ${error.message}`);
+  await archivePageGoverned(supabase, pageId, await currentCorrelationId());
   refresh();
 }
 
 export async function restorePage(pageId: string) {
   await requireUserId();
   const supabase = await createClient();
-  const { error } = await supabase.from("sessions").update({ archived_at: null }).eq("id", pageId);
-  if (error) throw new Error(`restorePage: ${error.message}`);
+  await restorePageGoverned(supabase, pageId, await currentCorrelationId());
   refresh();
   revalidatePath("/vault");
 }
