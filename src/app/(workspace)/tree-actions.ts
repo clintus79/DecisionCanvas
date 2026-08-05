@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { renameClientGoverned } from "@/lib/governance/clients";
 
 async function requireUserId() {
   const supabase = await createClient();
@@ -21,13 +22,16 @@ function refresh() {
 // clients
 // ---------------------------------------------------------------------------
 
+// Routed through the governed rename_client_governed() database function
+// (Stage B, Slice 1) instead of a direct .update() - see
+// src/lib/governance/clients.ts. Same visible behaviour, same access
+// control (still owner-scoped RLS), now with an atomic audit_events record.
 export async function renameClient(clientId: string, name: string) {
   await requireUserId();
   const trimmed = name.trim();
   if (!trimmed) return;
   const supabase = await createClient();
-  const { error } = await supabase.from("clients").update({ name: trimmed }).eq("id", clientId);
-  if (error) throw new Error(`renameClient: ${error.message}`);
+  await renameClientGoverned(supabase, clientId, trimmed);
   refresh();
 }
 
