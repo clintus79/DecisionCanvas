@@ -47,6 +47,21 @@ export class RlsHarness {
     await this.client.end();
   }
 
+  // Runs `fn` as whatever role the underlying connection authenticated as
+  // (the stack's Postgres superuser - see supabase-test-stack.mjs's dbUrl),
+  // with no `set local role`/JWT claim switch. Used only for schema-level
+  // probes (e.g. creating a throwaway table to inspect its default
+  // privileges) that no application role could perform. Same
+  // always-rolled-back-transaction guarantee as `as()`.
+  async asSuperuser<T>(fn: (query: pg.Client["query"]) => Promise<T>): Promise<T> {
+    await this.client.query("begin");
+    try {
+      return await fn(this.client.query.bind(this.client));
+    } finally {
+      await this.client.query("rollback");
+    }
+  }
+
   // Runs `fn` with the connection acting as `actor`, inside a transaction
   // that's always rolled back afterwards (whether fn throws or not).
   async as<T>(actor: SimulatedActor, fn: (query: pg.Client["query"]) => Promise<T>): Promise<T> {

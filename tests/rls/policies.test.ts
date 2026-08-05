@@ -696,3 +696,74 @@ describe("rename_client_governed: the governed mutation", () => {
     ).rejects.toThrow(/permission denied/);
   });
 });
+
+// Stage B Security Checkpoint 01A: Postgres RLS does not filter TRUNCATE (a
+// whole-table operation, not a row operation), so it must be closed off at
+// the table-privilege level instead - see 20260805010000_revoke_truncate_
+// from_untrusted_roles.sql. Every table that migration touches is exercised
+// here for both Postgres roles an untrusted caller can run as. Ordinary
+// SELECT/INSERT/UPDATE/DELETE behaviour under RLS is unaffected by that
+// migration (it only revokes TRUNCATE) and remains covered by every other
+// describe block in this file.
+describe("TRUNCATE privilege hardening (Stage B Security Checkpoint 01A)", () => {
+  const IN_SCOPE_TABLES = [
+    "audit_events",
+    "clients",
+    "decisions",
+    "organisation_memberships",
+    "organisations",
+    "profiles",
+    "projects",
+    "session_viewer_grants",
+    "sessions",
+    "variations",
+    "zone_comments",
+    "zone_tags",
+    "zone_variation_scope",
+    "zones",
+  ] as const;
+
+  it.each(IN_SCOPE_TABLES)("authenticated cannot TRUNCATE public.%s", async (table) => {
+    await expect(
+      harness.as({ role: "authenticated", userId: fx.ownerId }, (q) => q(`truncate public.${table}`))
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it.each(IN_SCOPE_TABLES)("an unauthenticated (anon) caller cannot TRUNCATE public.%s", async (table) => {
+    await expect(
+      harness.as({ role: "unauthenticated" }, (q) => q(`truncate public.${table}`))
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it("a member with rows in a table still cannot TRUNCATE it", async () => {
+    // fx.ownerId genuinely owns rows in `clients` (fx.clientId) - proves
+    // the denial isn't merely "empty table", it holds even when the caller
+    // is the RLS-recognised owner of data in the table being truncated.
+    await expect(
+      harness.as({ role: "authenticated", userId: fx.ownerId }, (q) => q("truncate public.clients"))
+    ).rejects.toThrow(/permission denied/);
+
+    const stillThere = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q("select id from public.clients where id = $1", [fx.clientId])
+    );
+    expect(stillThere.rows).toHaveLength(1);
+  });
+
+  it("a table created after this migration does not inherit TRUNCATE for anon or authenticated by default", async () => {
+    const grants = await harness.asSuperuser(async (q) => {
+      await q(
+        "create table public._truncate_hardening_probe (id uuid primary key default gen_random_uuid())"
+      );
+      const { rows } = await q(
+        `select grantee, privilege_type
+         from information_schema.role_table_grants
+         where table_schema = 'public'
+           and table_name = '_truncate_hardening_probe'
+           and grantee in ('anon', 'authenticated')
+           and privilege_type = 'TRUNCATE'`
+      );
+      return rows;
+    });
+    expect(grants).toHaveLength(0);
+  });
+});
