@@ -106,6 +106,34 @@ test("archive the new page and restore it from the vault", async ({ page }) => {
   await expect(page.locator("li", { hasText: newPageName })).toHaveCount(0);
 });
 
+// Stage B, Slice 1: renameClient() now routes through the governed
+// rename_client_governed() database function instead of a direct .update()
+// (see src/lib/governance/clients.ts) - same form, same input, same
+// button, same redirect-free in-place update. This proves the UI is
+// unaffected end to end through real auth/RLS, not just at the RLS-suite
+// level.
+test("rename a client through the governed mutation - same UI, name updates", async ({ page }) => {
+  const ctx = readE2EContext();
+  const newName = `Acme Corp Renamed ${Date.now()}`;
+
+  await page.goto(`/clients/${ctx.fixtures.clientId}/edit`);
+  await expect(page.getByRole("heading", { name: "Acme Corp" })).toBeVisible();
+
+  const nameInput = page.locator('input[name="name"]');
+  await expect(nameInput).toHaveValue("Acme Corp");
+  await nameInput.fill(newName);
+  await page.getByRole("button", { name: "Save name" }).click();
+
+  await expect(page.getByRole("heading", { name: newName })).toBeVisible();
+  await expect(page.locator('input[name="name"]')).toHaveValue(newName);
+
+  // Restore the original name so this test is repeatable and doesn't
+  // affect any other test's assumptions about the fixture client's name.
+  await page.locator('input[name="name"]').fill("Acme Corp");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByRole("heading", { name: "Acme Corp" })).toBeVisible();
+});
+
 test("clone a page from the shared template library", async ({ page }) => {
   const ctx = readE2EContext();
 

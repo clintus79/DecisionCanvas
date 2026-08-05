@@ -22,6 +22,21 @@ export interface FixtureIds {
   ownerEmail: string;
   otherStaffId: string;
   otherStaffEmail: string;
+  // The single organisation every @neurodesign.consulting signup is
+  // auto-enrolled into (handle_new_user(), see
+  // supabase/migrations/20260805000000_*.sql) - ownerId and otherStaffId
+  // are both 'admin' members of this org, with no fixture step needed.
+  organisationId: string;
+  // A second, genuinely separate organisation that neither ownerId nor
+  // otherStaffId belongs to (except where explicitly noted below), used to
+  // prove cross-organisation RLS isolation.
+  secondOrganisationId: string;
+  // otherStaffId is deliberately also made a member of secondOrganisationId
+  // (in addition to their automatic organisationId membership) - lets RLS
+  // tests exercise "a real multi-org member can see both" alongside
+  // "ownerId, a member of organisationId only, cannot see
+  // secondOrganisationId's data" using existing fixture identities instead
+  // of a dedicated throwaway user.
   clientId: string;
   archivedClientId: string;
   projectId: string;
@@ -86,6 +101,31 @@ export async function buildFixtures({
   await client.connect();
 
   try {
+    // ownerId/otherStaffId are already 'admin' members of this org via
+    // handle_new_user()'s automatic enrolment - just look it up.
+    const orgRow = await client.query(
+      `select id from public.organisations where slug = 'neurodesign'`
+    );
+    if (orgRow.rows.length === 0) {
+      throw new Error(
+        "[fixtures] no 'neurodesign' organisation found - was the Stage B governance migration applied?"
+      );
+    }
+    const organisationId = orgRow.rows[0].id as string;
+
+    const secondOrgRow = await client.query(
+      `insert into public.organisations (name, slug) values ('Rival Agency', 'rival-agency') returning id`
+    );
+    const secondOrganisationId = secondOrgRow.rows[0].id as string;
+
+    // otherStaffId becomes a genuine member of both organisations; ownerId
+    // remains a member of organisationId only.
+    await client.query(
+      `insert into public.organisation_memberships (organisation_id, user_id, role, status)
+       values ($1, $2, 'admin', 'active')`,
+      [secondOrganisationId, otherStaffId]
+    );
+
     const clientRow = await client.query(
       `insert into public.clients (owner_id, name) values ($1, 'Acme Corp') returning id`,
       [ownerId]
@@ -196,6 +236,8 @@ export async function buildFixtures({
       ownerEmail: OWNER_EMAIL,
       otherStaffId,
       otherStaffEmail: OTHER_STAFF_EMAIL,
+      organisationId,
+      secondOrganisationId,
       clientId,
       archivedClientId,
       projectId,

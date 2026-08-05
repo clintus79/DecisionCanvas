@@ -430,3 +430,269 @@ describe("storage: client-logos bucket policies", () => {
     ).rejects.toThrow(/row-level security policy/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Stage B, Slice 1: organisations / organisation_memberships / audit_events
+// ---------------------------------------------------------------------------
+
+describe("organisations/organisation_memberships: backfill and auto-enrolment", () => {
+  it("both fixture staff users were auto-enrolled as active admins of the single organisation", async () => {
+    // Exercised fresh on every test run (fixtures always create staff via
+    // the real GoTrue signup flow), so this is a live, continuously-run
+    // check of handle_new_user()'s auto-enrolment behaviour, not a one-off
+    // manual verification - it fails immediately if a future change breaks
+    // new-signup enrolment or the original migration-time backfill.
+    const { rows } = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q(
+        `select user_id, role, status from public.organisation_memberships
+         where organisation_id = $1 and user_id = any($2::uuid[])
+         order by user_id`,
+        [fx.organisationId, [fx.ownerId, fx.otherStaffId]]
+      )
+    );
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.role).toBe("admin");
+      expect(row.status).toBe("active");
+    }
+  });
+
+  it("every existing client was backfilled with the organisation's id", async () => {
+    const { rows } = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q("select organisation_id from public.clients where id = $1", [fx.clientId])
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].organisation_id).toBe(fx.organisationId);
+  });
+
+  it("a client inserted without an explicit organisation_id is auto-populated from the owner's membership", async () => {
+    const { rows } = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q(
+        "insert into public.clients (owner_id, name) values ($1, 'Trigger-Backfilled Client') returning organisation_id",
+        [fx.ownerId]
+      )
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].organisation_id).toBe(fx.organisationId);
+  });
+
+  it("a member can select their own organisation's row and membership list", async () => {
+    const org = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q("select id from public.organisations where id = $1", [fx.organisationId])
+    );
+    expect(org.rows).toHaveLength(1);
+
+    const memberships = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q("select user_id from public.organisation_memberships where organisation_id = $1", [
+        fx.organisationId,
+      ])
+    );
+    expect(memberships.rows.map((r) => r.user_id)).toEqual(
+      expect.arrayContaining([fx.ownerId, fx.otherStaffId])
+    );
+  });
+});
+
+describe("organisations/organisation_memberships/audit_events: cross-organisation isolation", () => {
+  it("a member of only the first organisation cannot select the second organisation's row", async () => {
+    const { rows } = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q("select id from public.organisations where id = $1", [fx.secondOrganisationId])
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("a member of only the first organisation cannot select membership rows scoped to the second organisation", async () => {
+    const { rows } = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q("select id from public.organisation_memberships where organisation_id = $1", [
+        fx.secondOrganisationId,
+      ])
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("a genuine member of both organisations can select the second organisation's row", async () => {
+    const { rows } = await harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+      q("select id from public.organisations where id = $1", [fx.secondOrganisationId])
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it("a member of only the first organisation cannot select audit_events scoped to the second organisation", async () => {
+    // Service-role-equivalent seed of a foreign-org audit event, bypassing
+    // RLS the same way other fixture data is seeded directly - this is
+    // what the isolation check needs to exist to prove is hidden.
+    await harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+      q(
+        `insert into public.audit_events (organisation_id, actor_id, action, entity_type, entity_id)
+         values ($1, $2, 'test.seed', 'client', gen_random_uuid())`,
+        [fx.secondOrganisationId, fx.otherStaffId]
+      )
+    );
+
+    const { rows } = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q("select id from public.audit_events where organisation_id = $1", [fx.secondOrganisationId])
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("an unauthenticated request cannot select any organisation, membership, or audit_events row", async () => {
+    // Matching the established pattern elsewhere in this suite (e.g.
+    // sessions/clients above): the anon role has no table-level GRANT at
+    // all on these tables, so this is a hard permission-denied error, not
+    // an RLS-filtered empty result.
+    await expect(
+      harness.as({ role: "unauthenticated" }, (q) =>
+        q("select id from public.organisations where id = $1", [fx.organisationId])
+      )
+    ).rejects.toThrow(/permission denied/);
+
+    await expect(
+      harness.as({ role: "unauthenticated" }, (q) =>
+        q("select id from public.organisation_memberships where organisation_id = $1", [
+          fx.organisationId,
+        ])
+      )
+    ).rejects.toThrow(/permission denied/);
+
+    await expect(
+      harness.as({ role: "unauthenticated" }, (q) =>
+        q("select id from public.audit_events where organisation_id = $1", [fx.organisationId])
+      )
+    ).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("audit_events: append-only immutability", () => {
+  it("a member cannot UPDATE an audit_events row, even one scoped to their own organisation", async () => {
+    const inserted = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q(
+        `insert into public.audit_events (organisation_id, actor_id, action, entity_type, entity_id)
+         values ($1, $2, 'test.immutable', 'client', gen_random_uuid()) returning id`,
+        [fx.organisationId, fx.ownerId]
+      )
+    );
+    const eventId = inserted.rows[0].id;
+
+    await expect(
+      harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+        q("update public.audit_events set action = 'tampered' where id = $1", [eventId])
+      )
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it("a member cannot DELETE an audit_events row, even one scoped to their own organisation", async () => {
+    const inserted = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q(
+        `insert into public.audit_events (organisation_id, actor_id, action, entity_type, entity_id)
+         values ($1, $2, 'test.immutable', 'client', gen_random_uuid()) returning id`,
+        [fx.organisationId, fx.ownerId]
+      )
+    );
+    const eventId = inserted.rows[0].id;
+
+    await expect(
+      harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+        q("delete from public.audit_events where id = $1", [eventId])
+      )
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it("a member cannot TRUNCATE the audit_events table", async () => {
+    await expect(
+      harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+        q("truncate public.audit_events")
+      )
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it("cannot insert an audit_events row impersonating a different actor", async () => {
+    await expect(
+      harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+        q(
+          `insert into public.audit_events (organisation_id, actor_id, action, entity_type, entity_id)
+           values ($1, $2, 'test.impersonation', 'client', gen_random_uuid())`,
+          [fx.organisationId, fx.otherStaffId]
+        )
+      )
+    ).rejects.toThrow(/row-level security policy/);
+  });
+});
+
+describe("rename_client_governed: the governed mutation", () => {
+  it("the owner can rename their own client, and it writes exactly one atomic audit_events record", async () => {
+    // Every harness.as() call is its own transaction that's rolled back the
+    // moment it returns (see rls-harness.ts) - the rename and every
+    // assertion that depends on seeing its effect must happen inside the
+    // *same* call, sharing the same `q`, or later calls would simply see
+    // the mutation undone.
+    const { result, beforeCount, afterCount, client, latestEvent } = await harness.as(
+      { role: "authenticated", userId: fx.ownerId },
+      async (q) => {
+        const before = await q(
+          "select count(*)::int as n from public.audit_events where entity_id = $1",
+          [fx.clientId]
+        );
+
+        const result = await q("select * from public.rename_client_governed($1, $2)", [
+          fx.clientId,
+          "Renamed Acme Corp",
+        ]);
+
+        const after = await q(
+          "select count(*)::int as n from public.audit_events where entity_id = $1",
+          [fx.clientId]
+        );
+
+        const client = await q("select name from public.clients where id = $1", [fx.clientId]);
+
+        const events = await q(
+          `select action, entity_type, before_data, after_data, actor_id, organisation_id
+           from public.audit_events where entity_id = $1 order by created_at desc limit 1`,
+          [fx.clientId]
+        );
+
+        return {
+          result,
+          beforeCount: before.rows[0].n,
+          afterCount: after.rows[0].n,
+          client,
+          latestEvent: events.rows[0],
+        };
+      }
+    );
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].name).toBe("Renamed Acme Corp");
+    expect(client.rows[0].name).toBe("Renamed Acme Corp");
+
+    // Exactly one new audit_events row was written by the rename, no more.
+    expect(afterCount).toBe(beforeCount + 1);
+    expect(latestEvent.action).toBe("client.renamed");
+    expect(latestEvent.entity_type).toBe("client");
+    expect(latestEvent.actor_id).toBe(fx.ownerId);
+    expect(latestEvent.organisation_id).toBe(fx.organisationId);
+    expect(latestEvent.before_data).toEqual({ name: "Acme Corp" });
+    expect(latestEvent.after_data).toEqual({ name: "Renamed Acme Corp" });
+  });
+
+  it("a different staff member cannot rename another owner's client through the governed function", async () => {
+    await expect(
+      harness.as({ role: "authenticated", userId: fx.otherStaffId }, (q) =>
+        q("select * from public.rename_client_governed($1, $2)", [fx.clientId, "Hijacked Name"])
+      )
+    ).rejects.toThrow(/client not found or not accessible/);
+
+    const client = await harness.as({ role: "authenticated", userId: fx.ownerId }, (q) =>
+      q("select name from public.clients where id = $1", [fx.clientId])
+    );
+    expect(client.rows[0].name).not.toBe("Hijacked Name");
+  });
+
+  it("an unauthenticated caller cannot invoke the governed function at all", async () => {
+    await expect(
+      harness.as({ role: "unauthenticated" }, (q) =>
+        q("select * from public.rename_client_governed($1, $2)", [fx.clientId, "Anon Rename"])
+      )
+    ).rejects.toThrow(/permission denied/);
+  });
+});
